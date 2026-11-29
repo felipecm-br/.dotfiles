@@ -244,6 +244,7 @@ kind = "fork"
 feeds = "lazygitrs"
 path = "~/dev/github/lazygitrs/main"
 branch = "main"
+upstream_url = "https://github.com/Blankeos/lazygitrs.git"
 upstream_branch = "main"
 keywords = ["diff", "hunk", "stage", "commit", "rebase"]
 area = "review loop"
@@ -375,6 +376,42 @@ repo = "akitaonrails/ai-usagebar"
 kind = "dependency"
 version_cmd = "ai-usagebar --version"
 area = "quota telemetry"
+
+[[source]]
+name = "swarmy"
+repo = "koorchik/swarmy"
+kind = "reference"
+area = "quota attribution, subagent tree, multi-account vault (claude+agy+codex)"
+
+[[source]]
+name = "sessionly"
+repo = "KIvanow/sessionly"
+kind = "reference"
+area = "agent line survival rate ledger (flow-telemetry)"
+
+[[source]]
+name = "dffy"
+repo = "amalucelli/dffy"
+kind = "reference"
+area = "terminal diff & review TUI (--since-checkpoint, mcp, lazygitrs peer)"
+
+[[source]]
+name = "imbo"
+repo = "imbo-dev/imbo"
+kind = "reference"
+area = "cross-host MCP agent messaging (P9 peer)"
+
+[[source]]
+name = "troupe"
+repo = "hitianqi/troupe"
+kind = "reference"
+area = "tmux + worktree plan-first teams, reviewer gate"
+
+[[source]]
+name = "agent-hud-open"
+repo = "jazzenchen/agent-hud-open"
+kind = "reference"
+area = "cross-agent quota HUD, MCP messaging"
 
 # ── Own repositories (scout skips them) ─────────────────────────────────────────
 
