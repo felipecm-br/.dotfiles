@@ -4,13 +4,18 @@
 # Reads the menu rows (JSON array) on stdin and prints them back with, for the recommended Claude
 # model (else the first): "Claude YOLO" (jail-claude, prompts off) wherever ai-jail can run here,
 # and "Claude Host" (plain claude) when the Claude rows go jailed. The Claude rows themselves start
-# jailed with prompts on (jail-claude-ask, 󰌾) unless AI_LAUNCH_JAIL=0. Codex's and Devin's single
+# jailed with prompts on (jail-claude-ask, 󰌾) unless AI_LAUNCH_JAIL=0. For Antigravity (agy),
+# wherever ai-jail can run here, adds opt-in "Antigravity 󰌾" (jail-agy-ask, prompts on) and
+# "Antigravity YOLO" (jail-agy, prompts off); setting AI_LAUNCH_JAIL_AGY=1 promotes all Antigravity
+# rows to jailed by default and adds "Antigravity Host" (unjailed). Codex's and Devin's single
 # "default" row becomes one row per model with its effort levels (ai-launch-models).
 
 jail_ok=0
 [ -z "$("$(dirname "$(readlink -f "$0")")/ai-launch-exec" --blocker)" ] && jail_ok=1
 jail_default=0
 [ "$jail_ok" = 1 ] && [ "${AI_LAUNCH_JAIL:-1}" != 0 ] && jail_default=1
+jail_agy_default=0
+[ "$jail_default" = 1 ] && [ "${AI_LAUNCH_JAIL_AGY:-0}" = 1 ] && jail_agy_default=1
 
 models=$("$(dirname "$(readlink -f "$0")")/ai-launch-models" 2>/dev/null)
 [ -n "$models" ] || models='{}'
@@ -21,15 +26,25 @@ if [ -z "${AI_LAUNCH_DISABLE+x}" ]; then
   [ -r "$_disable_file" ] && disable=$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' "$_disable_file" | tr '\n' ' ')
 fi
 
-jq -c --arg jail_ok "$jail_ok" --arg jail_default "$jail_default" --argjson models "$models" --arg disable "$disable" '
+jq -c --arg jail_ok "$jail_ok" --arg jail_default "$jail_default" --arg jail_agy_default "$jail_agy_default" --argjson models "$models" --arg disable "$disable" '
 ($disable | split(" ") | map(select(length > 0))) as $dis
 | [ .[] | select((.agent as $a | $dis | index($a)) == null) ]
 | [ .[] | if (.agent == "codex" or .agent == "devin") and .model == "default" and (($models[.agent] // []) | length) > 0
         then . as $r | $models[.agent][] | $r + . + {rec: false} else . end ]
 | (map(select(.agent == "claude" and .rec)) + map(select(.agent == "claude")) | first) as $c
+| (map(select(.agent == "agy" and .rec)) + map(select(.agent == "agy")) | first) as $a
 | . + [$c | select(. != null and $jail_ok == "1")
         | .agent = "jail-claude" | .cli = "Claude YOLO" | .icon = "󰌾" | .rec = false]
     + [$c | select(. != null and $jail_default == "1")
         | .cli = "Claude Host" | .rec = false]
+    + [$a | select(. != null and $jail_ok == "1" and $jail_agy_default != "1")
+        | .agent = "jail-agy-ask" | .cli = "Antigravity 󰌾" | .icon = "󰌾" | .rec = false]
+    + [$a | select(. != null and $jail_ok == "1")
+        | .agent = "jail-agy" | .cli = "Antigravity YOLO" | .icon = "󰌾" | .rec = false]
+    + [$a | select(. != null and $jail_agy_default == "1")
+        | .cli = "Antigravity Host" | .rec = false]
 | map(if $jail_default == "1" and .agent == "claude" and .cli == "Claude Code"
-      then .agent = "jail-claude-ask" | .cli = "Claude Code 󰌾" else . end)'
+      then .agent = "jail-claude-ask" | .cli = "Claude Code 󰌾"
+      elif $jail_agy_default == "1" and .agent == "agy" and .cli == "Antigravity"
+      then .agent = "jail-agy-ask" | .cli = "Antigravity 󰌾"
+      else . end)'

@@ -70,3 +70,50 @@ mkdir -p "$nongit"
 out=$(run_in "$nongit")
 grep -qE '(--worktree|/\.git)' <<<"$out" && bad "non-git dir should have no git maps: $out"
 ok "non-git dir adds no git maps"
+
+# 4. Jailed Antigravity (jail-agy-ask & jail-agy): pins git metadata, stow targets under ~/.gemini & ~/.agents/skills,
+# enables --mise --agent-state, and runs ai-memory run [--yolo] agy
+mkdir -p "$TMP/dot/antigravity/.gemini/antigravity-cli" \
+         "$TMP/dot/antigravity/.gemini/hooks" \
+         "$TMP/dot/antigravity/.gemini/config" \
+         "$TMP/dot/agents-skills/.gemini/config" \
+         "$TMP/dot/agents-skills/.agents/skills/waymux" \
+         "$FAKE_HOME/.gemini/config" \
+         "$FAKE_HOME/.agents/skills"
+echo '{}' >"$TMP/dot/antigravity/.gemini/config/hooks.json"
+echo '{}' >"$TMP/dot/agents-skills/.gemini/config/skills.json"
+ln -s "$TMP/dot/antigravity/.gemini/antigravity-cli" "$FAKE_HOME/.gemini/antigravity-cli"
+ln -s "$TMP/dot/antigravity/.gemini/hooks" "$FAKE_HOME/.gemini/hooks"
+ln -s "$TMP/dot/antigravity/.gemini/config/hooks.json" "$FAKE_HOME/.gemini/config/hooks.json"
+ln -s "$TMP/dot/agents-skills/.gemini/config/skills.json" "$FAKE_HOME/.gemini/config/skills.json"
+ln -s "$TMP/dot/agents-skills/.agents/skills/waymux" "$FAKE_HOME/.agents/skills/waymux"
+
+run_agy_in() {
+  local dir=$1 agent=$2
+  (
+    cd "$dir"
+    env -u TMUX_PANE -u WAYMUX_HOOK_TOKEN -u AI_LAUNCH_CONTINUE \
+      HOME="$FAKE_HOME" PATH="$BIN:/usr/bin:/bin" \
+      "$EXEC" "$agent" --model gemini-4-neon-high
+  )
+}
+
+out=$(run_agy_in "$wt" jail-agy-ask)
+grep -qxF -- "--mise" <<<"$out" || bad "jail-agy-ask missing --mise: $out"
+grep -qxF -- "--agent-state" <<<"$out" || bad "jail-agy-ask missing --agent-state: $out"
+grep -qxF -- "--worktree" <<<"$out" || bad "jail-agy-ask missing --worktree: $out"
+grep -qxF -- "$wt/.git" <<<"$out" || bad "jail-agy-ask missing .git pin: $out"
+grep -qxF -- "$TMP/dot/antigravity/.gemini/antigravity-cli" <<<"$out" || bad "jail-agy-ask missing antigravity-cli rw-map: $out"
+grep -qxF -- "$TMP/dot/antigravity/.gemini/hooks" <<<"$out" || bad "jail-agy-ask missing hooks map: $out"
+grep -qxF -- "$TMP/dot/antigravity/.gemini/config/hooks.json" <<<"$out" || bad "jail-agy-ask missing hooks.json map: $out"
+grep -qxF -- "$TMP/dot/agents-skills/.gemini/config/skills.json" <<<"$out" || bad "jail-agy-ask missing skills.json map: $out"
+grep -qxF -- "$FAKE_HOME/.agents/skills" <<<"$out" || bad "jail-agy-ask missing ~/.agents/skills map: $out"
+grep -qxF -- "agy" <<<"$out" || bad "jail-agy-ask missing agy harness: $out"
+grep -qxF -- "--yolo" <<<"$out" && bad "jail-agy-ask must not pass --yolo: $out"
+ok "jail-agy-ask pins git + stow gemini/skills maps and launches ai-memory run agy"
+
+out_yolo=$(run_agy_in "$repo" jail-agy)
+grep -qxF -- "--yolo" <<<"$out_yolo" || bad "jail-agy missing --yolo: $out_yolo"
+grep -qxF -- "agy" <<<"$out_yolo" || bad "jail-agy missing agy harness: $out_yolo"
+grep -qxF -- "$repo/.git/config" <<<"$out_yolo" || bad "jail-agy missing .git/config map: $out_yolo"
+ok "jail-agy passes --yolo and pins normal-repo git metadata"

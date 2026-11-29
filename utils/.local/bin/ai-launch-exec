@@ -3,9 +3,11 @@
 #
 #   ai-launch-exec jail-claude-ask [args]   Claude in ai-jail through ai-memory, permission prompts on
 #   ai-launch-exec jail-claude [args]       The same with prompts off (--true-yolo)
+#   ai-launch-exec jail-agy-ask [args]      Antigravity in ai-jail through ai-memory, permission prompts on
+#   ai-launch-exec jail-agy [args]          The same with prompts off (--yolo)
 #   ai-launch-exec <agent> [args]           Anything else starts as is
 #
-# Both jailed forms fall back to plain claude with prompts on where ai-jail cannot start.
+# Jailed forms fall back to the plain host CLI with prompts on where ai-jail cannot start.
 
 # Keeps a jailed agent under waymux supervision (state, held approvals, checkpoints) without handing
 # it the daemon token: `waymux hook-token` mints one that only reports this pane's state and holds
@@ -52,7 +54,7 @@ jail_blocker() {
   global=$(readlink -f "$HOME/.ai-jail" 2>/dev/null)
   if ! command -v ai-jail >/dev/null 2>&1; then
     echo "ai-jail not installed"
-  elif [ -n "$global" ] && [[ $global == "$(pwd -P)"/* ]]; then
+  elif [ -n "$global" ] && [ -e "$global" ] && [[ $global == "$(pwd -P)"/* ]]; then
     echo "~/.ai-jail lives inside this project, ai-jail would refuse"
   fi
 }
@@ -98,6 +100,60 @@ launch_jailed() { # <ask|yolo> [claude args]
   printf '\033[33m%s\033[0m\n' "ai-launch: $blocker; starting claude unjailed (prompts on)" >&2
   sleep 2
   exec claude "$@"
+}
+
+# ai-jail binds ~/.gemini read-write for antigravity, but antigravity-cli, hooks and config files
+# are stow symlinks into this repo, which the jail cannot see without explicit maps. Map
+# antigravity-cli read-write (conversations, logs, file-based OAuth token) and hooks/skills
+# read-only so waymux and ai-memory hooks keep working inside the jail.
+pin_agy() {
+  local p real skills_parent=""
+  p="$HOME/.gemini/antigravity-cli"
+  if [ -L "$p" ]; then
+    real=$(readlink -f "$p" 2>/dev/null) || real=""
+    [ -d "$real" ] && supervise+=(--rw-map "$real")
+  fi
+  for p in "$HOME/.gemini/hooks" "$HOME/.gemini/config/hooks.json" "$HOME/.gemini/config/skills.json"; do
+    [ -L "$p" ] || continue
+    real=$(readlink -f "$p" 2>/dev/null) || continue
+    [ -e "$real" ] && supervise+=(--map "$real")
+  done
+  if [ -d "$HOME/.agents/skills" ]; then
+    supervise+=(--map "$HOME/.agents/skills")
+    for p in "$HOME/.agents/skills"/*; do
+      [ -L "$p" ] || continue
+      real=$(readlink -f "$p" 2>/dev/null) || continue
+      case "$real" in
+        "$HOME"/*)
+          skills_parent=$(dirname "$real")
+          break
+          ;;
+      esac
+    done
+    [ -n "$skills_parent" ] && [ -d "$skills_parent" ] && supervise+=(--map "$skills_parent")
+  fi
+}
+
+# Antigravity (agy) in ai-jail >= 3.7.0 through `ai-memory run agy`: ai-jail auto-allows the
+# Google Antigravity API/OAuth hosts with deny-by-default filtered egress. Because the host D-Bus
+# keyring stays isolated inside the jail, the first jailed run signs in once to a file-based
+# OAuth token in ~/.gemini/antigravity-cli/antigravity-oauth-token.
+launch_jailed_agy() { # <ask|yolo> [agy args]
+  local mode=$1 blocker
+  shift
+  blocker=$(jail_blocker)
+  if [ -z "$blocker" ]; then
+    pin_agy
+    pin_git
+    jail_supervision
+    if [ "$mode" = yolo ]; then
+      exec ai-jail --no-save-config --mise --agent-state "${supervise[@]}" ai-memory run --yolo agy "$@"
+    fi
+    exec ai-jail --no-save-config --mise --agent-state "${supervise[@]}" ai-memory run agy "$@"
+  fi
+  printf '\033[33m%s\033[0m\n' "ai-launch: $blocker; starting agy unjailed (prompts on)" >&2
+  sleep 2
+  exec agy "$@"
 }
 
 # --blocker: why ai-jail cannot run here (empty when it can), for ai-launch-rows
@@ -148,6 +204,8 @@ case "$agent" in claude | jail-claude | jail-claude-ask) settings_guard ;; esac
 case "$agent" in
   jail-claude) launch_jailed yolo "$@" ;;
   jail-claude-ask) launch_jailed ask "$@" ;;
+  jail-agy) launch_jailed_agy yolo "$@" ;;
+  jail-agy-ask) launch_jailed_agy ask "$@" ;;
   *) [ "$continue_run" = 1 ] && launch_continue "$agent" "$@"
      exec "$agent" "$@" ;;
 esac

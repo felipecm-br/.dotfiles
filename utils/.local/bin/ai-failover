@@ -52,7 +52,7 @@ fi
 # Its family: claude covers the jailed rows; agy covers the agyy (second account) row too.
 case $failed in
   claude* | jail-claude*) family='^(claude|jail-claude)' ;;
-  agy* | antigravity) family='^agy' ;;
+  agy* | jail-agy* | antigravity) family='^(agy|jail-agy)' ;;
   *) family="^${failed}\$" ;;
 esac
 

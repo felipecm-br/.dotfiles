@@ -366,9 +366,28 @@ mkdir -p "$XDG_CONFIG_HOME/ai-quota"
 printf '# unpaid subscription\nclaude\n' >"$XDG_CONFIG_HOME/ai-quota/disable"
 [ "$(ai-quota --recommend)" = "agy" ] && ok "disable file skips claude in recommend" || bad "disable recommend: $(ai-quota --recommend)"
 rows=$(printf '[{"agent":"claude","cli":"Claude Code","model":"opus","rec":true},{"agent":"agy","cli":"Antigravity","model":"neon","rec":false},{"agent":"agyy","cli":"Antigravity ²","model":"neon","rec":false}]' | ai-launch-rows)
-[ "$(jq -r '[.[].agent] | join(",")' <<<"$rows")" = "agy,agyy" ] &&
+[ "$(jq -r '[.[].agent | select(. != "jail-agy-ask" and . != "jail-agy")] | join(",")' <<<"$rows")" = "agy,agyy" ] &&
   ok "disable file removes claude (and jail rows), keeps agy + agyy" || bad "disable rows: $rows"
 rows_env=$(printf '[{"agent":"claude","cli":"Claude Code","model":"opus","rec":true},{"agent":"agy","cli":"Antigravity","model":"neon","rec":false},{"agent":"agyy","cli":"Antigravity ²","model":"neon","rec":false}]' | AI_LAUNCH_DISABLE="agyy" ai-launch-rows)
-[ "$(jq -r '[.[].agent | select(. != "jail-claude")] | join(",")' <<<"$rows_env")" = "claude,agy" ] &&
+[ "$(jq -r '[.[].agent | select(. != "jail-claude" and . != "jail-agy-ask" and . != "jail-agy")] | join(",")' <<<"$rows_env")" = "claude,agy" ] &&
   ok "AI_LAUNCH_DISABLE=agyy disables only agyy, keeping claude + agy" || bad "env disable rows: $rows_env"
 rm -f "$XDG_CONFIG_HOME/ai-quota/disable"
+
+# 13b. Jailed Antigravity rows: opt-in `Antigravity 󰌾` (jail-agy-ask) & `Antigravity YOLO` (jail-agy)
+# when ai-jail is available; AI_LAUNCH_JAIL_AGY=1 promotes all Antigravity rows and adds Antigravity Host;
+# AI_LAUNCH_DISABLE=agy removes all agy + jailed agy rows.
+printf '#!/bin/sh\n' >"$SANDBOX/bin/ai-jail"; chmod +x "$SANDBOX/bin/ai-jail"
+sample_agy='[{"agent":"agy","cli":"Antigravity","model":"neon","rec":true},{"agent":"agy","cli":"Antigravity","model":"flash","rec":false}]'
+rows_optin=$(cd "$SANDBOX/elsewhere" && AI_LAUNCH_JAIL=1 ai-launch-rows <<<"$sample_agy")
+[ "$(jq -r '[.[].agent] | join(",")' <<<"$rows_optin")" = "agy,agy,jail-agy-ask,jail-agy" ] &&
+  ok "ai-launch-rows adds opt-in Antigravity jailed + YOLO rows" || bad "agy opt-in rows: $rows_optin"
+rows_def=$(cd "$SANDBOX/elsewhere" && AI_LAUNCH_JAIL=1 AI_LAUNCH_JAIL_AGY=1 ai-launch-rows <<<"$sample_agy")
+[ "$(jq -r '[.[].agent] | join(",")' <<<"$rows_def")" = "jail-agy-ask,jail-agy-ask,jail-agy,agy" ] &&
+  [ "$(jq -r '.[3].cli' <<<"$rows_def")" = "Antigravity Host" ] &&
+  ok "AI_LAUNCH_JAIL_AGY=1 promotes Antigravity rows to jailed and adds Antigravity Host" || bad "agy default rows: $rows_def"
+rows_dis=$(cd "$SANDBOX/elsewhere" && AI_LAUNCH_JAIL=1 AI_LAUNCH_DISABLE="agy" ai-launch-rows <<<"$sample_agy")
+[ "$(jq -r 'length' <<<"$rows_dis")" = "0" ] &&
+  ok "AI_LAUNCH_DISABLE=agy hides agy and its jailed rows" || bad "agy disable rows: $rows_dis"
+[ "$(ai-launch --peek jail-agy-ask --model gemini-4-neon-high)" = "jail-agy-ask --model gemini-4-neon-high" ] &&
+  ok "jail-agy-ask choice accepted" || bad "jail-agy-ask peek"
+rm -f "$SANDBOX/bin/ai-jail"

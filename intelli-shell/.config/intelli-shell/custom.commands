@@ -247,6 +247,15 @@ ai-launch jail-claude --model {{model}}
 # Start Claude unjailed (the Claude Host menu row), for SSH, Docker or the open web
 ai-launch claude --model {{model}}
 
+# Start Antigravity (agy) inside ai-jail >= 3.7.0 with filtered Google API egress and prompts on
+ai-launch jail-agy-ask --model {{model}}
+
+# Start Antigravity (agy) inside ai-jail >= 3.7.0 with prompts off (the Antigravity YOLO menu row)
+ai-launch jail-agy --model {{model}}
+
+# Open the AI launch menu with Antigravity rows promoted to jailed by default (with Antigravity Host row)
+AI_LAUNCH_JAIL_AGY=1 ai-launch
+
 # Gracefully terminate Tmux session with AI agent and multi-window safeguards
 ~/.config/tmux/close-session.sh
 
