@@ -19,7 +19,10 @@ printf '#!/bin/sh\n[ "$#" -gt 0 ] && echo "claude $*" >>"%s"\nsleep 300\n' "$LOG
 printf '#!/bin/sh\necho "ai-launch $*" >>"%s"\nexec sleep 300\n' "$LOG" >"$HOME/stub/ai-launch"
 chmod +x "$HOME/stub/"*
 export PATH="$HOME/stub:$PATH" SHELL=/bin/sh
+# Non-login /bin/sh keeps /etc/profile.d (mise command wrappers) from shadowing $HOME/stub/claude.
+tmux set-environment -g PATH "$PATH"
 tmux set -g default-shell /bin/sh
+tmux set -g default-command /bin/sh
 
 # A three-pane window (horizontal, then vertical) and two agent windows.
 tmux new-session -d -s work -n edit -c "$WORK/proj" -x 200 -y 50
