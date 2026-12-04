@@ -27,7 +27,10 @@ Stock definitions (read-only, owned by the `omarchy` package):
 Two things collide on the same physical key (`<TLDE>`, keycode 49):
 
 1. [`bindings.lua`](../../hypr/.config/hypr/bindings.lua) `hl.unbind`s
-   Omarchy's `SUPER + grave` and `SUPER + SHIFT + grave` and binds workspace 0
+   Omarchy's `SUPER + grave` and `SUPER + SHIFT + grave` (and the keycode
+   forms `SUPER + code:49` / `SUPER + SHIFT + code:49`, which the keysym unbind
+   does not match and which otherwise still send the window to the hidden
+   console) and binds workspace 0
    to the `dead_grave` / `dead_tilde` **keysyms**, not to keycode 49: on the
    Apple ISO keyboard the key is `<LSGT>` (keycode 94), and `fixgrave` gives
    both keys the same keysyms. The workspace itself is named `zero`, since
@@ -57,11 +60,11 @@ hyprctl dispatch 'hl.dsp.workspace.toggle_special("qconsole")'
 hyprctl dispatch 'hl.dsp.window.move({ workspace = "special:qconsole", follow = false })'
 ```
 
-### 3. Alternative keybindings (optional)
+### 3. Alternative keybindings (active)
 
 The same key with an extra modifier is free in both Omarchy and these
 dotfiles. Following the repo's convention of a home-row `Ctrl` chord
-(CapsLock hold via `keyd`) with an `Alt` fallback, add to
+(CapsLock hold via `keyd`) with an `Alt` fallback, these live in
 [`hypr/.config/hypr/bindings.lua`](../../hypr/.config/hypr/bindings.lua):
 
 ```lua

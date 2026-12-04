@@ -93,11 +93,22 @@ o.bind("SUPER + SHIFT + F2", "Keyboard brightness 100%", "bash -c 'brightnessctl
 -- (move window to it) take the key first; replace them with workspace 0.
 hl.unbind("SUPER + grave")
 hl.unbind("SUPER + SHIFT + grave")
+-- Omarchy binds the keycode (code:49), which the keysym unbinds above miss:
+-- without these, Super+Shift+` still sends the window to the hidden console.
+hl.unbind("SUPER + code:49")
+hl.unbind("SUPER + SHIFT + code:49")
 -- fixgrave puts dead_grave / dead_tilde on both <TLDE> and <LSGT> (the Apple
 -- ISO key), so bind the keysym rather than one keycode.
 o.bind("SUPER + dead_grave", "Switch to workspace 0", hl.dsp.focus({ workspace = "name:zero" }))
 o.bind("SUPER + SHIFT + dead_tilde", "Move app to workspace 0", hl.dsp.window.move({ workspace = "name:zero" }))
 o.bind("SUPER + SHIFT + dead_grave", "Move app to workspace 0", hl.dsp.window.move({ workspace = "name:zero" }))
+
+-- Quake console on the same key with Ctrl (home-row chord) or Alt fallback.
+-- docs/desktop/omarchy-quake-console.md
+o.bind("SUPER + CTRL + dead_grave", "Toggle Quake console", hl.dsp.workspace.toggle_special("qconsole"))
+o.bind("SUPER + ALT + dead_grave", "Toggle Quake console", hl.dsp.workspace.toggle_special("qconsole"))
+o.bind("SUPER + CTRL + SHIFT + dead_tilde", "Move window to Quake console", hl.dsp.window.move({ workspace = "special:qconsole", follow = false }))
+o.bind("SUPER + ALT + SHIFT + dead_tilde", "Move window to Quake console", hl.dsp.window.move({ workspace = "special:qconsole", follow = false }))
 
 -- ==============================================================================
 -- Window Management

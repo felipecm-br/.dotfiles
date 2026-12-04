@@ -14,6 +14,9 @@ The commit hashes link each entry to the full change (`git show <hash>`). Weeks 
 ### Shell & git
 - `git clone`, `gh repo clone` (Zsh wrappers), and `awt clone` / `awtc` now register the cloned repository working tree in Waymaker frecency (`wm add`, skipping `/tmp` and `--bare` clones) so newly cloned repos appear immediately in the session picker. (`zsh`, `awt`) `needs: wm`
 
+### Desktop
+- Fixed `Super + Shift + \`` sending windows to the hidden Quake console instead of workspace 0 (Omarchy's `code:49` binds were never unbound), and moved the console to `Super + Ctrl/Alt + \`` (toggle) and `Super + Ctrl/Alt + Shift + \`` (move window). (`hypr`) `host-only`
+
 ### AI agents
 - Added opt-in jailed Antigravity (`agy`) launch modes (`ai-launch jail-agy-ask` / `Antigravity 󰌾` and `jail-agy` / `Antigravity YOLO`, plus `AI_LAUNCH_JAIL_AGY=1` to promote all `Antigravity` rows to jailed by default with `Antigravity Host`) backed by `ai-jail` 3.7.1's native Antigravity filtered-egress API hosts, stow symlink mapping (`pin_agy()`), git pinning (`pin_git()`), and scoped `waymux` supervision; also fixed `jail_blocker()` false positives when `~/.ai-jail` does not exist and added `Blankeos/lazygitrs` `upstream_url` plus 6 tracked scout references in `ai-upstream/sources.toml`. (`utils`, `intelli-shell`) `needs: ai-jail, agy, waymux`
 - `ai-quota-agy` now fetches Antigravity's 7d weekly quota (`Gemini 7d` with even-spend pace and `W` badge, `Claude/GPT 7d`, plus `5h · 7d` launch row pairs and Gemini 4 Carbon / Orchestrator quota mapping) from `retrieveUserQuotaSummary`, and delegates lapsed `agy`/`agyy` token renewal on `--refresh` to the official `agy models` CLI (throttled to once per 10 min) so closed profiles stay live. (`utils`, `agents-skills`) `host-only`
