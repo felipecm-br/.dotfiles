@@ -65,6 +65,7 @@ install_packages \
     mermaid-cli \
     bitwarden-bin \
     bitwarden-cli \
+    ente-auth \
     hibiki \
     aws-cli-v2 \
     uv \

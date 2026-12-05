@@ -1,10 +1,14 @@
 [Desktop Entry]
 Version=1.0
 Name=Ente Auth
-Comment=Ente Auth
-Exec=omarchy-launch-webapp "https://auth.ente.io"
+GenericName=Ente Authenticator
+Comment=Ente two-factor authenticator
+Exec=uwsm-app -- ente-auth %U
+Icon=ente-auth
 Terminal=false
 Type=Application
-Icon=ente-auth
-StartupNotify=true
-StartupWMClass=chrome-auth.ente.io__-Default
+Categories=Utility;
+Keywords=Authentication;2FA;
+MimeType=x-scheme-handler/enteauth;
+StartupNotify=false
+StartupWMClass=io.ente.auth

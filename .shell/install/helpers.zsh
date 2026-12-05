@@ -57,6 +57,7 @@ pkg_is_installed() {
     pacsea-bin) command -v pacsea &>/dev/null && return 0 ;;
     bitwarden-bin) command -v bitwarden &>/dev/null && return 0 ;;
     bitwarden-cli) command -v bw &>/dev/null && return 0 ;;
+    ente-auth) command -v ente-auth &>/dev/null || command -v enteauth &>/dev/null && return 0 ;;
     aws-cli-v2) command -v aws &>/dev/null && return 0 ;;
     obs-studio) command -v obs &>/dev/null && return 0 ;;
     waymaker) command -v wm &>/dev/null && return 0 ;;
