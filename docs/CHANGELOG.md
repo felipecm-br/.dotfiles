@@ -15,6 +15,7 @@ The commit hashes link each entry to the full change (`git show <hash>`). Weeks 
 - `git clone`, `gh repo clone` (Zsh wrappers), and `awt clone` / `awtc` now register the cloned repository working tree in Waymaker frecency (`wm add`, skipping `/tmp` and `--bare` clones) so newly cloned repos appear immediately in the session picker. (`zsh`, `awt`) `needs: wm`
 
 ### Desktop
+- Moved the AI sound switcher from `Super + Ctrl/Alt + S` (which also fired Omarchy's Share menu and the scratchpad move) to `Super + Ctrl + Shift + S`. (`hypr`) `host-only`
 - Added an `Ente Auth` launcher (Omarchy web app for `https://auth.ente.io`, since upstream ships no aarch64 Linux build) with its icon, stowed from the `desktop` package. (`desktop`) `host-only`
 - Fixed `Super + Shift + \`` sending windows to the hidden Quake console instead of workspace 0 (Omarchy's `code:49` binds were never unbound), and moved the console to `Super + Ctrl/Alt + \`` (toggle) and `Super + Ctrl/Alt + Shift + \`` (move window). (`hypr`) `host-only`
 

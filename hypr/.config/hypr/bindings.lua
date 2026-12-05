@@ -43,8 +43,9 @@ o.bind("SUPER + SHIFT + SLASH", "Keybindings", "omarchy-menu-keybindings")
 o.bind("SUPER + SHIFT + A", "Animation Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/hypr-anim")
 o.bind("SUPER + CTRL + B", "Border Style Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/hypr-border")
 o.bind("SUPER + ALT + B", "Border Style Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/hypr-border")
-o.bind("SUPER + CTRL + S", "AI Sound Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/ai-sound-switcher")
-o.bind("SUPER + ALT + S", "AI Sound Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/ai-sound-switcher")
+-- Super+Ctrl+S is Omarchy's Share menu and Super+Alt+S moves a window to the
+-- scratchpad, so the sound switcher lives on the free Super+Ctrl+Shift+S.
+o.bind("SUPER + CTRL + SHIFT + S", "AI Sound Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/ai-sound-switcher")
 o.bind("SUPER + SHIFT + ALT + A", "Grok", "omarchy-launch-webapp 'https://grok.com'")
 
 o.bind("SUPER + SHIFT + C", "Calendar", "omarchy-launch-webapp 'https://app.hey.com/calendar/weeks/'")
