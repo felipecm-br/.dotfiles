@@ -46,6 +46,14 @@ o.bind("SUPER + ALT + B", "Border Style Switcher", "omarchy-launch-tui " .. home
 -- Super+Ctrl+S is Omarchy's Share menu and Super+Alt+S moves a window to the
 -- scratchpad, so the sound switcher lives on the free Super+Ctrl+Shift+S.
 o.bind("SUPER + CTRL + SHIFT + S", "AI Sound Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/ai-sound-switcher")
+-- AI chime volume (own level, time-of-day schedule: ai-sound-volume status).
+-- Super+Ctrl+Alt + h/l or Left/Right rewrites the slot you are in.
+for _, key in ipairs({ "H", "LEFT" }) do
+  o.bind("SUPER + CTRL + ALT + " .. key, "AI chime volume down", "ai-sound-volume down", { repeating = true })
+end
+for _, key in ipairs({ "L", "RIGHT" }) do
+  o.bind("SUPER + CTRL + ALT + " .. key, "AI chime volume up", "ai-sound-volume up", { repeating = true })
+end
 o.bind("SUPER + SHIFT + ALT + A", "Grok", "omarchy-launch-webapp 'https://grok.com'")
 
 o.bind("SUPER + SHIFT + C", "Calendar", "omarchy-launch-webapp 'https://app.hey.com/calendar/weeks/'")

@@ -98,5 +98,16 @@ if ! command -v pw-play >/dev/null 2>&1; then
   fi
 fi
 
+# Chime level follows the time-of-day schedule (ai-sound-volume); 0 is silent.
+VOL="$(ai-sound-volume get 2>/dev/null || echo 100)"
+[[ "$VOL" =~ ^[0-9]+$ ]] || VOL=100
+(( VOL == 0 )) && exit 0
+VOL_ARGS=()
+case "$PLAY_BIN" in
+  pw-play) VOL_ARGS=(--volume "$(awk -v v="$VOL" 'BEGIN { printf "%.2f", v / 100 }')") ;;
+  paplay) VOL_ARGS=(--volume "$((VOL * 65536 / 100))") ;;
+  mpv*) PLAY_BIN="mpv --no-video --volume=$VOL" ;;
+esac
+
 # Play in background (non-blocking in detached session)
-setsid $PLAY_BIN "$TARGET_SOUND" </dev/null >/dev/null 2>&1 &
+setsid $PLAY_BIN "${VOL_ARGS[@]}" "$TARGET_SOUND" </dev/null >/dev/null 2>&1 &

@@ -691,6 +691,9 @@ ai-jail bash -c 'curl -s -m4 http://127.0.0.1:49374/healthz'
 # Interactive Waymux auditory telemetry sound pack switcher
 ai-sound-switcher
 
+# AI chime volume for the current time slot (up, down, set N, status, edit, reset); schedule: ~/.config/omarchy/sounds/ai-volume.schedule
+ai-sound-volume {{status|up|down|get|edit|reset}}
+
 # Interactive Hyprland active window border gradient switcher
 hypr-border
 
