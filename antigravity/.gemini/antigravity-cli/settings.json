@@ -11,7 +11,7 @@
   ],
   "artifactReviewPolicy": "always-proceed",
   "editor": "ai-prompt",
-  "model": "Gemini 4 Neon (XHigh)",
+  "model": "Claude Opus 5.5 (Medium)",
   "notifications": true,
   "permissions": {
     "allow": [
@@ -105,6 +105,7 @@
     "/home/fecavmi/dev/github/vimium/main",
     "/home/fecavmi/dev/github/our-engagement/main",
     "/home/fecavmi/dev/github/workers/main",
-    "/home/fecavmi/dev/github/linkedin-profile/main"
+    "/home/fecavmi/dev/github/linkedin-profile/main",
+    "/home/fecavmi/dev/github/sniff-loc"
   ]
 }
