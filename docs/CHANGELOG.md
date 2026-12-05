@@ -15,6 +15,7 @@ The commit hashes link each entry to the full change (`git show <hash>`). Weeks 
 - `git clone`, `gh repo clone` (Zsh wrappers), and `awt clone` / `awtc` now register the cloned repository working tree in Waymaker frecency (`wm add`, skipping `/tmp` and `--bare` clones) so newly cloned repos appear immediately in the session picker. (`zsh`, `awt`) `needs: wm`
 
 ### Desktop
+- Cloned `omarchy.audio` into `fecavmi.audio` with an `AI CHIME` slider (shows the active time slot, adjusts `ai-sound-volume` via drag or `h`/`l` + arrows, and previews on `Enter`/`m`), and added `info` and `--quiet` to `ai-sound-volume`. (`omarchy`, `utils`) `host-only`
 - Added `ai-sound-volume`: a volume for the AI response chimes alone, set by a time-of-day schedule (day, evening and night slots; `0` is silent) that retunes itself when you adjust it with `Super + Ctrl + Alt + h/l` or `← / →`; `ai-sound-notify` and `ai-sound-preview` follow it. (`utils`, `hypr`) `host-only`
 - Moved the AI sound switcher from `Super + Ctrl/Alt + S` (which also fired Omarchy's Share menu and the scratchpad move) to `Super + Ctrl + Shift + S`. (`hypr`) `host-only`
 - Added an `Ente Auth` launcher (Omarchy web app for `https://auth.ente.io`, since upstream ships no aarch64 Linux build) with its icon, stowed from the `desktop` package. (`desktop`) `host-only`

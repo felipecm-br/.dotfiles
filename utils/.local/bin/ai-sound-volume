@@ -14,11 +14,15 @@
 #
 # Usage:
 #   ai-sound-volume get            volume (0-100) for the current time
+#   ai-sound-volume info           "<slot> <volume>" for the current time
 #   ai-sound-volume up|down [N]    change the current slot by N (default 5) and preview it
 #   ai-sound-volume set <0-100>    set the current slot
 #   ai-sound-volume status         slot table with the active one marked
 #   ai-sound-volume edit           open the schedule in $EDITOR
 #   ai-sound-volume reset          restore the default schedule
+#
+# up, down and set take --quiet to skip the notification and the preview (the
+# audio panel uses it while a slider is being dragged).
 set -eo pipefail
 
 DIR="$HOME/.config/omarchy/sounds"
@@ -70,6 +74,7 @@ write_volume() {
 
 announce() {
   local name=$1 vol=$2 msg
+  (( QUIET )) && return 0
   msg="$name: ${vol}%"
   (( vol == 0 )) && msg="$name: silent"
   if command -v omarchy-notification-send >/dev/null 2>&1; then
@@ -78,6 +83,13 @@ announce() {
   (( vol > 0 )) && ai-sound-notify response >/dev/null 2>&1 || true
 }
 
+QUIET=0
+args=()
+for a in "$@"; do
+  if [[ "$a" == --quiet ]]; then QUIET=1; else args+=("$a"); fi
+done
+set -- "${args[@]}"
+
 ensure_file
 cmd="${1:-get}"
 
@@ -85,6 +97,10 @@ case "$cmd" in
   get)
     read -r _ _ vol <<< "$(active_slot)"
     echo "$vol"
+    ;;
+  info)
+    read -r _ name vol <<< "$(active_slot)"
+    echo "$name $vol"
     ;;
   up | down)
     by="${2:-$STEP}"
@@ -119,7 +135,7 @@ case "$cmd" in
     echo "Schedule reset: $FILE"
     ;;
   *)
-    sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac
