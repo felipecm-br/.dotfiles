@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=Ente Auth
+Comment=Ente Auth
+Exec=omarchy-launch-webapp "https://auth.ente.io"
+Terminal=false
+Type=Application
+Icon=ente-auth
+StartupNotify=true
+StartupWMClass=chrome-auth.ente.io__-Default
