@@ -24,7 +24,15 @@ if [ -z "${AI_LAUNCH_DISABLE+x}" ]; then
   fi
 fi
 export AI_LAUNCH_DISABLE
-_pref="${WAYMUX_QUOTA_PREFERENCE:-${AI_AGENT_PREFERENCE:-claude agy agyy}}"
+_default_pref="claude agy"
+for _pdir in "${AGY_PROFILES_DIR:-$HOME/.local/share/agy-profiles}"/*/; do
+  [ -s "${_pdir}.gemini/antigravity-cli/antigravity-oauth-token" ] || continue
+  _pname=$(basename "$_pdir")
+  case "$_pname" in secondary | default | fe) continue ;; esac
+  _default_pref="$_default_pref agy$_pname"
+done
+_default_pref="$_default_pref agyy"
+_pref="${WAYMUX_QUOTA_PREFERENCE:-${AI_AGENT_PREFERENCE:-$_default_pref}}"
 if [ -n "${AI_LAUNCH_DISABLE:-}" ]; then
   _filtered=""
   for _a in $_pref; do

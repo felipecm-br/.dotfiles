@@ -9,7 +9,11 @@ alias clear="clear && [ -n \"\$TMUX\" ] && tmux clear-history"
 alias scrollback='tmux capture-pane -epS - > /tmp/tmux_scrollback.ansi && nvim -c "BaleiaColorize" -c "normal G" /tmp/tmux_scrollback.ansi'
 alias adopt='bash $HOME/.dotfiles/main/.shell/sh/stow-adopt-path.sh'
 alias oc='exec /usr/bin/opencode'
-alias agy="$HOME/.dotfiles/main/antigravity/.gemini/hooks/agy-wrapper.sh"
+# Antigravity CLI profiles (fe = default $HOME, ana & fran = isolated profiles)
+alias agy="$HOME/.local/bin/agy"
+alias agyfe="$HOME/.local/bin/agy"
+alias agyana="AGY_PROFILE=ana $HOME/.local/bin/agy"
+alias agyfran="AGY_PROFILE=fran $HOME/.local/bin/agy"
 # Claude Code without ai-memory: skips ~/.claude/settings.json (no hooks) and all MCP servers
 alias cnm='claude --setting-sources project,local --strict-mcp-config --mcp-config "{\"mcpServers\":{}}"'
 

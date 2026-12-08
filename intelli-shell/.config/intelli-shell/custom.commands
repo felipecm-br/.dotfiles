@@ -760,6 +760,24 @@ agyy
 # Resume most recent conversation in secondary Antigravity CLI account
 agyy -c
 
+# Launch Antigravity CLI with default `fe` profile (alias: agyfe)
+agyfe
+
+# Resume most recent conversation in default `fe` Antigravity CLI profile
+agyfe -c
+
+# Launch Antigravity CLI with isolated `ana` account profile (alias: agyana)
+agyana
+
+# Resume most recent conversation in `ana` Antigravity CLI account
+agyana -c
+
+# Launch Antigravity CLI with isolated `fran` account profile (alias: agyfran)
+agyfran
+
+# Resume most recent conversation in `fran` Antigravity CLI account
+agyfran -c
+
 # Launch Claude Code interactive coding assistant
 claude
 

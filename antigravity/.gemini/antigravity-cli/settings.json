@@ -11,7 +11,7 @@
   ],
   "artifactReviewPolicy": "always-proceed",
   "editor": "ai-prompt",
-  "model": "Claude Opus 5.5 (Medium)",
+  "model": "Gemini 4 Neon (XHigh)",
   "notifications": true,
   "permissions": {
     "allow": [

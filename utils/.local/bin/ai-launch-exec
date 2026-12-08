@@ -190,11 +190,21 @@ if [ "$agent" = codex ] && [ "${AI_LAUNCH_CODEX_DAEMON:-0}" != 1 ]; then
   case " $* " in *" --no-daemon "*) ;; *) set -- --no-daemon "$@" ;; esac
 fi
 # Antigravity opens its prompt draft (Ctrl+G) in $EDITOR only (ignores $VISUAL); mise's agy
-# outranks ~/.local/bin/agy in PATH, so route EDITOR through ai-prompt here for agy/agyy too.
+# outranks ~/.local/bin/agy in PATH, so route EDITOR through ai-prompt here for agy profiles too.
+# Named profiles (e.g. agyana, agyfran) delegate to ~/.local/bin/agy with AGY_PROFILE=<name>.
 case "$agent" in
+  agy | agyy)
+    if [ -n "${TMUX_PANE:-}" ] && [ -x "$HOME/.local/bin/ai-prompt" ]; then
+      export AI_PROMPT_EDITOR="${AI_PROMPT_EDITOR:-$EDITOR}" EDITOR="$HOME/.local/bin/ai-prompt"
+    fi
+    ;;
   agy*)
     if [ -n "${TMUX_PANE:-}" ] && [ -x "$HOME/.local/bin/ai-prompt" ]; then
       export AI_PROMPT_EDITOR="${AI_PROMPT_EDITOR:-$EDITOR}" EDITOR="$HOME/.local/bin/ai-prompt"
+    fi
+    if ! command -v "$agent" >/dev/null 2>&1; then
+      export AGY_PROFILE="${agent#agy}"
+      agent="$HOME/.local/bin/agy"
     fi
     ;;
 esac

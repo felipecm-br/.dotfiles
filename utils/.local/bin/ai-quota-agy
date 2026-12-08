@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ai-quota-agy — Antigravity quota provider for `waymux quota` (wired in by ai-quota)
 #
-# Prints a JSON array with one agent per Antigravity profile: agy, and agyy under the secondary
-# profile ($AGYY_HOME) when it has a token. See `waymux quota --help` for the agent fields.
+# Prints a JSON array with one agent per Antigravity profile: agy (default $HOME), any logged-in
+# named profiles under $AGY_PROFILES_DIR (e.g. ana -> agyana, fran -> agyfran), and agyy under
+# $AGYY_HOME when it has a token. See `waymux quota --help` for the agent fields.
 #
 # Data sources:
 #   percent used per group (Claude & GPT, Gemini Flash, Gemini 4 Neon, Gemini 4 Hydrogen,
@@ -23,7 +24,8 @@
 set -uo pipefail
 
 STATE_DIR="${WAYMUX_QUOTA_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/ai-quota}"
-AGYY_HOME="${AGYY_HOME:-$HOME/.local/share/agy-profiles/secondary}"
+AGY_PROFILES_DIR="${AGY_PROFILES_DIR:-$HOME/.local/share/agy-profiles}"
+AGYY_HOME="${AGYY_HOME:-$AGY_PROFILES_DIR/secondary}"
 HERE=$(dirname "$(readlink -f "$0")")
 now="${WAYMUX_QUOTA_NOW:-$(date +%s)}"
 FORCE="${WAYMUX_QUOTA_FORCE:-${AI_QUOTA_FORCE:-0}}"
@@ -131,7 +133,7 @@ agy_renew() ( # <home> <label>: ask the official agy binary to refresh its own l
   [[ "$last" =~ ^[0-9]+$ ]] && [ $((now - last)) -lt 600 ] && return 0
   agy_has_refresh "$home" || return 0
   printf '%s\n' "$now" >"$stamp"
-  if [ "$home" = "$AGYY_HOME" ]; then
+  if [ "$home" != "$HOME" ] || [ "$home" = "$AGYY_HOME" ]; then
     HOME="$home" DBUS_SESSION_BUS_ADDRESS="unix:path=/dev/null" timeout 12 "$agy_real" models >/dev/null 2>&1 || true
   else
     HOME="$home" timeout 12 "$agy_real" models >/dev/null 2>&1 || true
@@ -229,25 +231,44 @@ agy_api() ( # <home> <label>: per-model + weekly quota from Cloud Code API, cach
 agy_real=$(command -v agy-bin 2>/dev/null || { [ -x "$HOME/.local/bin/agy-bin" ] && echo "$HOME/.local/bin/agy-bin"; } ||
   which -a agy 2>/dev/null | grep -v "^$HOME/.local/bin/agy$" | grep -v '^agy: ' | head -n 1)
 agy_bin=false; [ -n "$agy_real" ] && agy_bin=true
-agyy_ok=false; $agy_bin && [ -s "$AGYY_HOME/.gemini/antigravity-cli/antigravity-oauth-token" ] && agyy_ok=true
+icon="$(waymux icon agy 2>/dev/null || echo A)"
 
-# Per-model quota from the API (cached 60 s). AI_QUOTA_NO_API=1 keeps the log heuristic only.
-agy_api_json=null; agyy_api_json=null
-if [ "${AI_QUOTA_NO_API:-0}" != 1 ] && command -v curl >/dev/null 2>&1; then
-  $agy_bin && agy_api_json=$(agy_api "$HOME" agy)
-  $agyy_ok && agyy_api_json=$(agy_api "$AGYY_HOME" agyy)
-fi
+# Collect all active Antigravity profiles: primary (agy), named profiles under $AGY_PROFILES_DIR
+# (e.g. ana -> agyana, fran -> agyfran), and legacy secondary ($AGYY_HOME -> agyy).
+collect_profile() { # <name> <title> <tag> <bin_bool> <home_dir>
+  local pname=$1 ptitle=$2 ptag=$3 pbin=$4 phome=$5 papi=null pev='[]' ppr='[]' pn=0
+  if [ "$pbin" = true ] && [ "${AI_QUOTA_NO_API:-0}" != 1 ] && command -v curl >/dev/null 2>&1; then
+    papi=$(agy_api "$phome" "$pname")
+  fi
+  if [ "${papi:-null}" = "null" ]; then pev=$(agy_events "$phome/.gemini/antigravity-cli/log"); fi
+  ppr=$(prompt_times "$phome/.gemini/antigravity-cli/history.jsonl")
+  pn=$(agy_sessions "$phome")
+  jq -n -c \
+    --arg name "$pname" --arg title "$ptitle" --arg tag "$ptag" \
+    --argjson bin "$pbin" --argjson ev "$pev" --argjson pr "$ppr" --argjson n "$pn" \
+    --argjson api "${papi:-null}" \
+    '{name: $name, title: $title, tag: $tag, bin: $bin, ev: $ev, pr: $pr, n: $n, api: $api}'
+}
 
-if [ "${agy_api_json:-null}" = "null" ]; then agy_ev=$(agy_events "$HOME/.gemini/antigravity-cli/log"); else agy_ev='[]'; fi
-agy_pr=$(prompt_times "$HOME/.gemini/antigravity-cli/history.jsonl")
-agy_n=$(agy_sessions "$HOME")
-if $agyy_ok; then
-  if [ "${agyy_api_json:-null}" = "null" ]; then agyy_ev=$(agy_events "$AGYY_HOME/.gemini/antigravity-cli/log"); else agyy_ev='[]'; fi
-  agyy_pr=$(prompt_times "$AGYY_HOME/.gemini/antigravity-cli/history.jsonl")
-  agyy_n=$(agy_sessions "$AGYY_HOME")
-else
-  agyy_ev='[]'; agyy_pr='[]'; agyy_n=0
-fi
+profiles_json=$(
+  {
+    collect_profile "agy" "Antigravity" "$icon" "$agy_bin" "$HOME"
+    if $agy_bin && [ -d "$AGY_PROFILES_DIR" ]; then
+      for pdir in "$AGY_PROFILES_DIR"/*/; do
+        [ -d "$pdir" ] || continue
+        pdir=${pdir%/}
+        [ "$pdir" = "$AGYY_HOME" ] && continue
+        prof=$(basename "$pdir")
+        case "$prof" in secondary | default | fe) continue ;; esac
+        [ -s "$pdir/.gemini/antigravity-cli/antigravity-oauth-token" ] || continue
+        collect_profile "agy${prof}" "Agy (${prof})" "${icon}·${prof}" true "$pdir"
+      done
+    fi
+    if $agy_bin && [ -s "$AGYY_HOME/.gemini/antigravity-cli/antigravity-oauth-token" ]; then
+      collect_profile "agyy" "Antigravity ²" "${icon}²" true "$AGYY_HOME"
+    fi
+  } | jq -s -c '.'
+)
 
 # Antigravity models for the launch rows: `agy models`, cached for a day (refreshed in the
 # background); before the first cache, the families known at the time of writing
@@ -263,10 +284,8 @@ agy_models=$(cat "$AGY_MODELS" 2>/dev/null)
 # capacity learned from the window that hit the cap
 jq -n -c \
   --argjson now "$now" --arg models "$agy_models" \
-  --arg icon "$(waymux icon agy 2>/dev/null || echo A)" \
-  --argjson a_bin "$agy_bin" --argjson a_ev "$agy_ev" --argjson a_pr "$agy_pr" --argjson a_n "$agy_n" \
-  --argjson y_ok "$agyy_ok" --argjson y_ev "$agyy_ev" --argjson y_pr "$agyy_pr" --argjson y_n "$agyy_n" \
-  --argjson a_api "${agy_api_json:-null}" --argjson y_api "${agyy_api_json:-null}" '
+  --arg icon "$icon" \
+  --argjson profiles "$profiles_json" '
 def count_since($ts; $since): [$ts[] | select(. >= $since)] | length;
 def fam: sub("-(low|medium|high|xhigh|max)$"; "");
 # Cost tier, as ai-switch-agy shows it (the launch menu would otherwise guess from the name)
@@ -372,6 +391,4 @@ def agy_model($name; $title; $tag; $bin; $ev; $pr; $n; $api):
         end)
     };
 
-[ agy_model("agy"; "Antigravity"; $icon; $a_bin; $a_ev; $a_pr; $a_n; $a_api),
-  (if $y_ok then agy_model("agyy"; "Antigravity ²"; "\($icon)²"; true; $y_ev; $y_pr; $y_n; $y_api) else empty end)
-]'
+[ $profiles[] | agy_model(.name; .title; .tag; .bin; .ev; .pr; .n; .api) ]'
