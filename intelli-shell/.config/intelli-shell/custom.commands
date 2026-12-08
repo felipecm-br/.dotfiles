@@ -918,3 +918,24 @@ stow-relink
 
 # Show whether each watched stowed config is still a symlink
 stow-relink --list
+
+# Agent browser: check CLI, Chrome, ffmpeg, and launch health
+agent-browser doctor
+
+# Agent browser: print the version-matched core AI usage skill
+agent-browser skills get core
+
+# Agent browser: open a URL in an isolated named session
+agent-browser --session {{session}} open {{url}}
+
+# Agent browser: snapshot interactive elements (@eN refs) in a named session
+agent-browser --session {{session}} snapshot -i
+
+# Agent browser: take an annotated screenshot with [N] element badges
+agent-browser --session {{session}} screenshot --annotate {{output_png}}
+
+# Agent browser: attach to a running Chrome CDP port (9222) on its own pinned tab
+agent-browser --cdp 9222 --pin-tab --session {{session}} open {{url}}
+
+# Agent browser: close a named session (or --all)
+agent-browser --session {{session}} close

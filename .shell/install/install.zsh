@@ -81,7 +81,8 @@ install_packages \
     openbot \
     ai-quota \
     cockpit-shutdown-save \
-    waymux
+    waymux \
+    agent-browser
 
 install_plugins \
     zsh-plugins \
