@@ -85,6 +85,7 @@ Stow a package with `./stow.sh <package>` (see [stow.sh](../../stow.sh)); everyt
 | Item | Tag | Why |
 | :--- | :--- | :--- |
 | `keyd` (CapsLock = Esc tap / Ctrl hold, [installer](../../.shell/install/packages/keyd.zsh)) | `needs: root` | System daemon and `/etc/keyd`. Without root, map CapsLock in the terminal or OS settings if allowed; the [dual-profile doc](universal-keyboard-ergonomics-and-profiles.md) covers vanilla keyboards |
+| `usb-quirks` (SIONZOON SFEW-II-PSSD UAS quirk, [installer](../../.shell/install/packages/usb-quirks.zsh)) | `needs: root` | Writes `/etc/modprobe.d/sionzoon-uas-quirk.conf` (`options usb-storage quirks=5910:13fd:u`) so the Initio bridge uses `usb-storage` instead of looping on UAS resets; harmless when the drive is absent |
 | [`.shell/install/install.zsh`](../../.shell/install/install.zsh) | `needs: root` | Installs packages through `yay` / `pacman`; on a restricted host, install the tools you need into `~/.local/bin` by hand |
 | `.shell/sh/enable-autologin.sh`, `us-intl-locale.sh` | `needs: root` | System settings |
 

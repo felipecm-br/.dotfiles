@@ -11,6 +11,7 @@ echo "Starting installation..."
 
 install_packages \
     battery \
+    usb-quirks \
     atuin \
     ghostty \
     nerd-font-propo \
