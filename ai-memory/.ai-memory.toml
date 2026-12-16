@@ -1,0 +1,6 @@
+# Operator-level ai-memory routes for forks and third-party repos without a committed .ai-memory.toml
+# See docs/architecture/ai-memory-workflow.md
+
+[routes.path."~/dev/github/docusaurus-plugin-panzoom"]
+route_workspace = "projects"
+route_project = "r74tech.docusaurus-plugin-panzoom"

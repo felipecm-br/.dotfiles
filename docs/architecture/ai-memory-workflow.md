@@ -51,6 +51,9 @@ The default names work, but the leading dot and the mixed `-` separators are har
 | **Hybrid: workspaces by context, one project per repo, explicit bridges** | **Recommended** | Isolation by default, deliberate sharing where the code is actually coupled |
 
 ```
+workspace "second-brain"  (central idea vault & cross-repo overview hub; [recall] default_global = true)
+  └─ felipecm-br.second-brain  ~/dev/github/second-brain
+
 workspace "workflow"  (tightly coupled toolchain: shared contracts, keybindings, RPC)
   ├─ felipecm-br.dotfiles   ~/.dotfiles/*
   ├─ felipecm-br.waymux     ~/dev/github/waymux/*
@@ -58,15 +61,23 @@ workspace "workflow"  (tightly coupled toolchain: shared contracts, keybindings,
   └─ fcmiranda.waymaker     ~/dev/github/waymaker/*
 
 workspace "projects"  (independent products; no shared contracts)
-  ├─ felipecm-br.starship-studio
-  └─ nerdsight      (remote host, see section 6; marker not yet added)
+  ├─ felipecm-br.luppy              ~/dev/github/luppy (formerly sniff-loc)
+  ├─ felipecm-br.starship-studio    ~/dev/github/starship-studio/*
+  ├─ felipecm-br.vimium             ~/dev/github/vimium/*
+  ├─ felipecm-br.linkedin-profile   ~/dev/github/linkedin-profile/*
+  ├─ felipecm-br.workers            ~/dev/github/workers/*
+  ├─ felipecm-br.our-engagement     ~/dev/github/our-engagement/*
+  ├─ felipecm-br.hermes             ~/dev/github/hermes (covers hermes-agents + hermes-data)
+  ├─ r74tech.docusaurus-plugin-panzoom  routed via ~/.ai-memory.toml (upstream fork)
+  └─ nerdsight                      (remote host, see section 6; marker not yet added)
 ```
 
 Why this split:
 
+- **`second-brain` acts as the deliberate meta-repo hub:** it is the only repo with `[recall] default_global = true` in `.ai-memory.toml`, so unscoped `memory_query` and `memory_recent` inside the vault surface pages across every workspace (`workflow`, `projects`, `second-brain`) without leaking cross-project noise into code repos.
 - **`workflow` shares a workspace** because the repos are coupled by contracts that already live in `docs/architecture/` (waymux RPC, lazygitrs `.lazygitrs.port`, waymaker presets, tmux popups). Sibling links `[[waymux:path]]` and workspace-scoped queries pay off here.
-- **`projects` stays separate** so recall in `dotfiles` never surfaces starship-studio noise, and a future client/NDA project can opt out of everything with `[profile] contribute = false`.
-- **Bridges are explicit, not ambient:** use `memory_message_send` (claim-once inbox) for "waymux must expose X for dotfiles", and `scope: "global"` / the cross-project profile for personal rules ("never force-push", "docs in English"). Avoid `[recall] default_global = true` except in a deliberate meta-repo.
+- **`projects` stays separate** so recall in `dotfiles` never surfaces product noise, and a future client/NDA project can opt out of everything with `[profile] contribute = false`.
+- **Bridges are explicit, not ambient:** use `memory_message_send` (claim-once inbox) for "waymux must expose X for dotfiles" or sending milestones to `second-brain`, and `scope: "global"` / the cross-project profile for personal rules ("never force-push", "docs in English"). Keep `[recall] default_global = true` restricted to `second-brain`.
 
 ### Markers (committed, one per repository)
 
@@ -83,12 +94,12 @@ project   = "felipecm-br.waymux"
 
 Create with `ai-memory project init` from the repo, then commit. Names: lowercase `^[a-z0-9][a-z0-9._-]*$`. For a rename of an existing project add `aliases = ["old-name"]` instead of re-capturing.
 
-For an operator-wide default (no per-repo file), `~/.ai-memory.toml` can route by identity or path:
+For operator-wide routes (no per-repo file, ideal for upstream forks where committing `.ai-memory.toml` would pollute PRs), `ai-memory/.ai-memory.toml` is stowed to `~/.ai-memory.toml` and routes by path or identity:
 
 ```toml
-[routes.path."~/dev/github/waymux"]
-route_workspace = "workflow"
-route_project = "felipecm-br.waymux"
+[routes.path."~/dev/github/docusaurus-plugin-panzoom"]
+route_workspace = "projects"
+route_project = "r74tech.docusaurus-plugin-panzoom"
 ```
 
 Per-repo markers win for repos you own; use home routes only for repos where you cannot commit a marker.
@@ -182,7 +193,7 @@ Behavior changes that matter here: new installs create a root bearer token and t
 ai-memory 3.2.9 refuses symbolic links anywhere in its data directory ("wiki path confinement refused … symbolic links and reparse points are not allowed"): with `config.toml` stowed into `~/.local/share/ai-memory`, the server failed at its pre-migration backup and restarted every 5 s, and hooks spooled events instead of sending them. The layout since 29 Oct 2026:
 
 - `~/.local/share/ai-memory` is a real directory that only ai-memory writes (wiki, SQLite, logs, hook spool and state). Nothing in it is stowed.
-- The versioned config is `ai-memory/.config/ai-memory/config.toml`, stowed to `~/.config/ai-memory/config.toml` and passed to the server with `--config` in `ai-memory/.config/systemd/user/ai-memory.service`.
+- The versioned config is `ai-memory/.config/ai-memory/config.toml`, stowed to `~/.config/ai-memory/config.toml` and passed to the server with `--config` in `ai-memory/.config/systemd/user/ai-memory.service`. Operator-level home routes live in `ai-memory/.ai-memory.toml`, stowed to `~/.ai-memory.toml`.
 - Agent hooks pass `--data-dir /home/fecavmi/.local/share/ai-memory` (`claude/.claude/settings.json`, `antigravity/.gemini/config/hooks.json`). `ai-memory setup` once wrote the package path there, which put the spool inside the dotfiles worktree; check for it after re-running `setup`.
 - `config.toml` contains `[auth] token_pepper`. It is only consumed once multi-user is enabled, but it is a secret in git history: rotate it before enabling multi-user.
 - Back up with `ai-memory backup --to <file>` (SQLite online backup, safe while running).
