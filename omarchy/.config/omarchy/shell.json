@@ -68,6 +68,9 @@
           "id": "omarchy.network"
         },
         {
+          "id": "omarchy.mv7plus"
+        },
+        {
           "id": "fecavmi.audio"
         },
         {
@@ -91,6 +94,9 @@
   "disabledPlugins": [
     "omarchy.menu"
   ],
+  "dock": {
+    "visibility": "hidden"
+  },
   "idle": {
     "lock": 300,
     "screensaver": 150

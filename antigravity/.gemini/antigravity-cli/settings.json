@@ -1,4 +1,5 @@
 {
+  "altScreenMode": "always",
   "antigravity.commands.alwaysAllow": [
     {
       "pattern": "npm run *",
