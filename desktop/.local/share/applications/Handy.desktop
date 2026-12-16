@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Handy
+GenericName=Offline Speech to Text
+Comment=Free open-source offline speech-to-text (Whisper / Parakeet v3)
+Exec=uwsm-app -- handy %U
+Icon=handy
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Utility;
+Keywords=Dictation;Speech;Voice;Whisper;Parakeet;STT;
+StartupNotify=false
+StartupWMClass=handy

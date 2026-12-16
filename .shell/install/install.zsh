@@ -67,6 +67,7 @@ install_packages \
     bitwarden-bin \
     bitwarden-cli \
     ente-auth \
+    handy \
     hibiki \
     aws-cli-v2 \
     uv \

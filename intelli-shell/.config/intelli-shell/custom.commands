@@ -939,3 +939,31 @@ agent-browser --cdp 9222 --pin-tab --session {{session}} open {{url}}
 
 # Agent browser: close a named session (or --all)
 agent-browser --session {{session}} close
+
+# Handy (offline FOSS speech-to-text): launch GUI (on-demand fallback to Superwhisper)
+handy
+
+# Handy: toggle offline voice transcription on/off (starts or signals running instance)
+handy --toggle-transcription
+
+# Handy: list available offline speech models (Whisper, Parakeet, Moonshine)
+handy --list-models
+
+# Handy: list Vulkan/CPU compute devices available for local transcription
+handy --list-devices
+
+# Handy: transcribe a 16 kHz mono WAV file headlessly to JSON
+handy --transcribe-file {{wav_file}} --json
+
+# Superwhisper: inspect daemon readiness, active mode, vocabulary, and last dictation
+superwhisper status
+
+# Superwhisper: switch processing mode (offline_lite | offline | cloud)
+superwhisper models select {{mode}}
+
+# Superwhisper: add a technical term to dictation vocabulary
+superwhisper vocab add {{term}}
+
+# Superwhisper: map misheard sounds to the right word
+superwhisper vocab pronounce {{word}} "{{sounds_like}}"
+
