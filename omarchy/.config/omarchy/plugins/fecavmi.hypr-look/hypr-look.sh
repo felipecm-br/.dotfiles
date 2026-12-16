@@ -18,7 +18,22 @@ TPL_DEST="$HOME/.config/omarchy/themed/hyprland.lua.tpl"
 ANIM_DEST="$HOME/.config/hypr/animations.lua"
 LIVE_THEME_LUA="$HOME/.local/state/omarchy/current/theme/hyprland.lua"
 COLORS_FILE="$HOME/.local/state/omarchy/current/theme/colors.toml"
+TMP_PREVIEW="/tmp/hypr-look-preview-$USER.lua"
+TMP_BORDER="/tmp/hypr-look-border-$USER.lua"
 TMP_ANIM="/tmp/hypr-look-anim-$USER.lua"
+TMP_TOGGLE="/tmp/hypr-look-toggle-$USER.lua"
+
+clear_previews() {
+  rm -f "$TMP_PREVIEW" "$TMP_BORDER" "$TMP_ANIM" "$TMP_TOGGLE"
+}
+
+sync_preview_and_reload() {
+  : > "$TMP_PREVIEW"
+  [[ -f "$TMP_ANIM" ]]   && printf 'dofile("%s")\n' "$TMP_ANIM"   >> "$TMP_PREVIEW"
+  [[ -f "$TMP_BORDER" ]] && printf 'dofile("%s")\n' "$TMP_BORDER" >> "$TMP_PREVIEW"
+  [[ -f "$TMP_TOGGLE" ]] && printf 'dofile("%s")\n' "$TMP_TOGGLE" >> "$TMP_PREVIEW"
+  hyprctl reload config-only >/dev/null 2>&1 || true
+}
 
 # Write content through symlinks without replacing the symlink itself (preserves Stow links).
 write_preserving_link() {
@@ -112,15 +127,6 @@ else:
 with open(out_file, "w", encoding="utf-8") as f:
     f.write(text)
 PY
-}
-
-apply_live_borderangle() {
-  local speed="$1"
-  if (( speed == 0 )); then
-    hyprctl eval 'hl.animation({ leaf = "borderangle", enabled = false })' >/dev/null 2>&1 || true
-  else
-    hyprctl eval 'hl.curve("liner", { type = "bezier", points = { { 1, 1 }, { 1, 1 } } }); hl.animation({ leaf = "borderangle", enabled = true, speed = '"$speed"', bezier = "liner", style = "loop" })' >/dev/null 2>&1 || true
-  fi
 }
 
 cmd_status() {
@@ -270,33 +276,20 @@ cmd_preview_border() {
   [[ "$speed" =~ ^[0-9]+$ ]] || speed=100
   [[ "$angle" =~ ^[0-9]+$ ]] || angle=45
 
-  render_border_lua "$tpl_path" "$angle" "$LIVE_THEME_LUA"
-  apply_live_borderangle "$speed"
-  hyprctl eval 'dofile(os.getenv("HOME") .. "/.local/state/omarchy/current/theme/hyprland.lua")' >/dev/null 2>&1 || true
+  render_border_lua "$tpl_path" "$angle" "$TMP_BORDER"
+  if (( speed == 0 )); then
+    printf '\nhl.animation({ leaf = "borderangle", enabled = false })\n' >> "$TMP_BORDER"
+  else
+    printf '\nhl.curve("liner", { type = "bezier", points = { { 1, 1 }, { 1, 1 } } })\nhl.animation({ leaf = "borderangle", enabled = true, speed = %s, bezier = "liner", style = "loop" })\n' "$speed" >> "$TMP_BORDER"
+  fi
+  sync_preview_and_reload
 }
 
 cmd_apply_border() {
   local tpl_path="${1:-}"
   local speed="${2:-100}"
   local angle="${3:-45}"
-  [[ -f "$tpl_path" ]] || { echo "Border template not found: $tpl_path" >&2; exit 1; }
-  [[ "$speed" =~ ^[0-9]+$ ]] || speed=100
-  [[ "$angle" =~ ^[0-9]+$ ]] || angle=45
-
-  local tmp_tpl tmp_anim
-  tmp_tpl=$(mktemp)
-  sed -E "s/angle = [0-9]+/angle = $angle/g" "$tpl_path" > "$tmp_tpl"
-  write_preserving_link "$TPL_DEST" "$tmp_tpl"
-  rm -f "$tmp_tpl"
-
-  if [[ -f "$ANIM_DEST" ]]; then
-    tmp_anim=$(mktemp)
-    patch_anim_lua "$ANIM_DEST" "$speed" "keep" "$tmp_anim"
-    write_preserving_link "$ANIM_DEST" "$tmp_anim"
-    rm -f "$tmp_anim"
-  fi
-
-  cmd_preview_border "$tpl_path" "$speed" "$angle"
+  cmd_apply "$tpl_path" "-" "$speed" "$angle" "keep"
 }
 
 cmd_preview_anim() {
@@ -306,29 +299,21 @@ cmd_preview_anim() {
   [[ "$speed" =~ ^[0-9]+$ ]] || speed=100
 
   patch_anim_lua "$anim_path" "$speed" "true" "$TMP_ANIM"
-  hyprctl eval 'dofile("'"$TMP_ANIM"'")' >/dev/null 2>&1 || true
+  sync_preview_and_reload
 }
 
 cmd_apply_anim() {
   local anim_path="${1:-}"
   local speed="${2:-100}"
   local enabled="${3:-true}"
-  [[ -f "$anim_path" ]] || { echo "Animation preset not found: $anim_path" >&2; exit 1; }
-  [[ "$speed" =~ ^[0-9]+$ ]] || speed=100
-
-  local tmp_anim
-  tmp_anim=$(mktemp)
-  patch_anim_lua "$anim_path" "$speed" "$enabled" "$tmp_anim"
-  write_preserving_link "$ANIM_DEST" "$tmp_anim"
-  rm -f "$tmp_anim" "$TMP_ANIM"
-
-  hyprctl eval 'dofile(os.getenv("HOME") .. "/.config/hypr/animations.lua")' >/dev/null 2>&1 || true
+  cmd_apply "-" "$anim_path" "$speed" "45" "$enabled"
 }
 
 cmd_toggle_anims() {
   local enabled="${1:-true}"
   [[ "$enabled" == "true" || "$enabled" == "false" ]] || exit 1
-  hyprctl eval 'hl.config({ animations = { enabled = '"$enabled"' } })' >/dev/null 2>&1 || true
+  printf 'hl.config({ animations = { enabled = %s } })\n' "$enabled" > "$TMP_TOGGLE"
+  sync_preview_and_reload
 }
 
 cmd_apply() {
@@ -336,10 +321,9 @@ cmd_apply() {
   local anim_path="${2:--}"
   local speed="${3:-100}"
   local angle="${4:-45}"
-  local enabled="${5:-true}"
+  local enabled="${5:-keep}"
   [[ "$speed" =~ ^[0-9]+$ ]] || speed=100
   [[ "$angle" =~ ^[0-9]+$ ]] || angle=45
-  [[ "$enabled" == "true" || "$enabled" == "false" ]] || enabled=true
 
   if [[ "$tpl_path" != "-" && -f "$tpl_path" ]]; then
     local tmp_tpl
@@ -361,28 +345,14 @@ cmd_apply() {
     write_preserving_link "$ANIM_DEST" "$tmp_anim"
     rm -f "$tmp_anim"
   fi
-  rm -f "$TMP_ANIM"
 
-  if [[ -f "$ANIM_DEST" ]]; then
-    hyprctl eval 'dofile(os.getenv("HOME") .. "/.config/hypr/animations.lua")' >/dev/null 2>&1 || true
-  fi
-  if [[ -f "$LIVE_THEME_LUA" ]]; then
-    hyprctl eval 'dofile(os.getenv("HOME") .. "/.local/state/omarchy/current/theme/hyprland.lua")' >/dev/null 2>&1 || true
-  fi
+  clear_previews
+  hyprctl reload config-only >/dev/null 2>&1 || true
 }
 
 cmd_restore() {
-  rm -f "$TMP_ANIM"
-  if [[ -f "$TPL_DEST" ]]; then
-    local saved_angle=45
-    saved_angle=$(sed -n -E 's/.*angle = ([0-9]+).*/\1/p' "$TPL_DEST" | head -n1)
-    [[ "$saved_angle" =~ ^[0-9]+$ ]] || saved_angle=45
-    render_border_lua "$TPL_DEST" "$saved_angle" "$LIVE_THEME_LUA"
-    hyprctl eval 'dofile(os.getenv("HOME") .. "/.local/state/omarchy/current/theme/hyprland.lua")' >/dev/null 2>&1 || true
-  fi
-  if [[ -f "$ANIM_DEST" ]]; then
-    hyprctl eval 'dofile(os.getenv("HOME") .. "/.config/hypr/animations.lua")' >/dev/null 2>&1 || true
-  fi
+  clear_previews
+  hyprctl reload config-only >/dev/null 2>&1 || true
 }
 
 case "${1:-status}" in
