@@ -158,6 +158,27 @@ _resolve_theme_colors_toml
 THEME_DIR="${THEME_COLORS_TOML%/*}"
 _load_theme_colors
 
+# Mix two #RRGGBB hex colors by percentage (0..100) using pure POSIX arithmetic (zero forks)
+_mix_hex() {
+  _mh_a="${1#\#}"
+  _mh_b="${2#\#}"
+  _mh_p="${3:-14}"
+  case "$_mh_a$_mh_b" in
+    [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;;
+    *) printf '%s' "$1"; return ;;
+  esac
+  _mh_a1="${_mh_a#??}"; _mh_ar=$((0x${_mh_a%"$_mh_a1"}))
+  _mh_a2="${_mh_a1#??}"; _mh_ag=$((0x${_mh_a1%"$_mh_a2"}))
+  _mh_ab=$((0x$_mh_a2))
+  _mh_b1="${_mh_b#??}"; _mh_br=$((0x${_mh_b%"$_mh_b1"}))
+  _mh_b2="${_mh_b1#??}"; _mh_bg=$((0x${_mh_b1%"$_mh_b2"}))
+  _mh_bb=$((0x$_mh_b2))
+  _mh_rr=$(( (_mh_ar * (100 - _mh_p) + _mh_br * _mh_p + 50) / 100 ))
+  _mh_rg=$(( (_mh_ag * (100 - _mh_p) + _mh_bg * _mh_p + 50) / 100 ))
+  _mh_rb=$(( (_mh_ab * (100 - _mh_p) + _mh_bb * _mh_p + 50) / 100 ))
+  printf '#%02x%02x%02x' "$_mh_rr" "$_mh_rg" "$_mh_rb"
+}
+
 # Direct CLI execution modes
 case "${1:-}" in
   --path)
@@ -165,19 +186,34 @@ case "${1:-}" in
     exit 0
     ;;
   --apply-tmux)
+    _c_bg=$(get_theme_color background "#1a1b26")
+    _c_fg=$(get_theme_color foreground "#a9b1d6")
+    _c_c4=$(get_theme_color color4 "#7aa2f7")
+    _c_pill_bg=$(_mix_hex "$_c_bg" "$_c_fg" 14)
+    _c_pill_fg=$(_mix_hex "$_c_c4" "$_c_fg" 40)
     # If using Omarchy's default theme and tmux-colors.conf exists, source-file -q in tmux.conf already loaded it
     if [ "$_THEME_IS_CUSTOM" -eq 0 ] && [ -f "$THEME_DIR/tmux-colors.conf" ]; then
+      if ! grep -q '@PILL_BG' "$THEME_DIR/tmux-colors.conf" 2>/dev/null; then
+        tmux set -g @PILL_BG "$_c_pill_bg"
+      fi
+      if ! grep -q '@PILL_FG' "$THEME_DIR/tmux-colors.conf" 2>/dev/null; then
+        tmux set -g @PILL_FG "$_c_pill_fg"
+      fi
       exit 0
     fi
     if [ -f "$THEME_DIR/tmux-colors.conf" ]; then
-      exec tmux source-file "$THEME_DIR/tmux-colors.conf"
+      tmux source-file "$THEME_DIR/tmux-colors.conf"
+      if ! grep -q '@PILL_BG' "$THEME_DIR/tmux-colors.conf" 2>/dev/null; then
+        tmux set -g @PILL_BG "$_c_pill_bg"
+      fi
+      if ! grep -q '@PILL_FG' "$THEME_DIR/tmux-colors.conf" 2>/dev/null; then
+        tmux set -g @PILL_FG "$_c_pill_fg"
+      fi
+      exit 0
     fi
     # Otherwise, derive and apply all tmux color options directly from colors.toml
-    _c_bg=$(get_theme_color background "#1a1b26")
-    _c_fg=$(get_theme_color foreground "#a9b1d6")
     _c_accent=$(get_theme_color accent "#7aa2f7")
     _c_c3=$(get_theme_color color3 "#e0af68")
-    _c_c4=$(get_theme_color color4 "#7aa2f7")
     _c_c8=$(get_theme_color color8 "#414868")
     _c_c13=$(get_theme_color color13 "#bb9af7")
     _c_c14=$(get_theme_color color14 "#0db9d7")
@@ -195,6 +231,8 @@ case "${1:-}" in
       set -g @HOST_COLOR "$_c_c4" \; \
       set -g @ACTIVE_BORDER_COLOR "$_c_c4" \; \
       set -g @SEGMENT_BG "$_c_c8" \; \
+      set -g @PILL_BG "$_c_pill_bg" \; \
+      set -g @PILL_FG "$_c_pill_fg" \; \
       set -g @FG "$_c_fg" \; \
       set -g @ACCENT_COLOR "$_c_accent" \; \
       set -g @POPUP_BORDER_COLOR "$_c_accent" \; \
