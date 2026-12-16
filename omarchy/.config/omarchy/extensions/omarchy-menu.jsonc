@@ -63,5 +63,12 @@
     "action": "omarchy-shell fecavmi.audio.sounds open",
     "aliases": ["sounds", "ai-sounds", "notification-sounds"],
     "description": "Configure AI notification sounds per event in the Audio panel"
+  },
+  "setup.hypr-look": {
+    "icon": "󰏘",
+    "label": "Hyprland Look (Borders & Animations)",
+    "action": "omarchy-shell shell toggle fecavmi.hypr-look '{\"tab\":\"borders\"}'",
+    "aliases": ["borders", "animations", "hypr-look", "look", "hypr-border", "hypr-anim"],
+    "description": "Live Hyprland border gradients, rotation speed, angle, and animation curves"
   }
 }

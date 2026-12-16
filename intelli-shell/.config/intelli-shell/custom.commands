@@ -691,11 +691,11 @@ ai-jail bash -c 'curl -s -m4 http://127.0.0.1:49374/healthz'
 # AI chime volume for the current time slot (up, down, set N, status, edit, reset); schedule: ~/.config/omarchy/sounds/ai-volume.schedule
 ai-sound-volume {{status|up|down|get|edit|reset}}
 
-# Interactive Hyprland active window border gradient switcher
-hypr-border
+# Live Hyprland border gradient, rotation speed, and angle panel (Super+Ctrl+B)
+omarchy-shell shell toggle fecavmi.hypr-look '{"tab":"borders"}'
 
-# Interactive Hyprland window animation curve switcher
-hypr-anim
+# Live Hyprland window animation curve panel (Super+Shift+A)
+omarchy-shell shell toggle fecavmi.hypr-look '{"tab":"animations"}'
 
 # Live Custom Glassy tuner: top bar look, blur presets, opacity/blur values and per-app blur/transparent/opaque looks (h/l change, Space cycle app, Enter keep, Esc undo)
 glassy-tune

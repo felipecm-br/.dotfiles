@@ -101,6 +101,10 @@
     "lock": 300,
     "screensaver": 150
   },
-  "plugins": [],
+  "plugins": [
+    {
+      "id": "fecavmi.hypr-look"
+    }
+  ],
   "version": 1
 }

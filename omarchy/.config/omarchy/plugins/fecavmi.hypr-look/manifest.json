@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "fecavmi.hypr-look",
+  "name": "Hyprland Look",
+  "version": "1.0.0",
+  "author": "fecavmi",
+  "description": "Live Hyprland border gradient and animation curve tuner",
+  "kinds": [
+    "panel"
+  ],
+  "entryPoints": {
+    "panel": "Panel.qml"
+  }
+}

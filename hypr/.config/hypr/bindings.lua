@@ -40,9 +40,9 @@ o.bind("SUPER + SHIFT + SLASH", "Keybindings", "omarchy-menu-keybindings")
 
 
 -- Web Applications & Utilities
-o.bind("SUPER + SHIFT + A", "Animation Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/hypr-anim")
-o.bind("SUPER + CTRL + B", "Border Style Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/hypr-border")
-o.bind("SUPER + ALT + B", "Border Style Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/hypr-border")
+o.bind("SUPER + SHIFT + A", "Animation Switcher", "omarchy-shell shell toggle fecavmi.hypr-look '{\"tab\":\"animations\"}'")
+o.bind("SUPER + CTRL + B", "Border Style Switcher", "omarchy-shell shell toggle fecavmi.hypr-look '{\"tab\":\"borders\"}'")
+o.bind("SUPER + ALT + B", "Border Style Switcher", "omarchy-shell shell toggle fecavmi.hypr-look '{\"tab\":\"borders\"}'")
 -- Super+Ctrl+S is Omarchy's Share menu and Super+Alt+S moves a window to the
 -- scratchpad, so the AI sounds picker lives on Super+Ctrl+Shift+S (opens the
 -- Audio panel directly on the AI CHIME per-event sound rows).
