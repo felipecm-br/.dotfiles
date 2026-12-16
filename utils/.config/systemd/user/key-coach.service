@@ -1,0 +1,14 @@
+[Unit]
+Description=key-coach: evaluate new key telemetry rows and send low-urgency shortcut tips
+Documentation=file://%h/.dotfiles/main/docs/architecture/evidence-based-telemetry-and-deep-work.md
+# Multiple key presses can trigger rapid consecutive runs; never trip start limits.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+ExecStart=%h/.local/bin/key-coach check
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=key-coach

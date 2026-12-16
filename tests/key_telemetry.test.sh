@@ -98,4 +98,63 @@ grep -q "1× Click on a window tab: Prefix + f" <<<"$out" || { echo "FAIL: no ta
 grep -q "1× Click to focus another pane: Ctrl + h/j/k/l" <<<"$out" || { echo "FAIL: no pane-click tip:\n$out" >&2; exit 1; }
 echo "PASS: Report counts usage, lists unused bindings and suggests faster paths"
 
+# Real-time Shortcut Coach (`coach check`, `coach shell`, cooldown, snooze, off).
+NOTIFS="$HOME/notify.calls"
+cat > "$HOME/.local/bin/notify-send" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$NOTIFS"
+EOF
+chmod +x "$HOME/.local/bin/notify-send"
+export WAYLAND_DISPLAY="wayland-test"
+export KEY_COACH_COOLDOWN="180"
+
+# First check anchors at EOF without flooding notifications for historical entries.
+rm -f "$XDG_STATE_HOME/flow/coach.json" "$NOTIFS"
+python3 "$KT" coach check
+[ ! -s "$NOTIFS" ] || { echo "FAIL: first coach check fired on history: $(cat "$NOTIFS")" >&2; exit 1; }
+echo "PASS: Coach anchors at EOF on first run without historical flood"
+
+# A new status-bar tab click triggers a Window Tab notification, and a repeat hits cooldown.
+printf '%s\ttmux\troot:MouseDown1Status\twindow\ts:0\t\n' "$now" >> "$XDG_STATE_HOME/flow/keys.tsv"
+python3 "$KT" coach check
+grep -q "Shortcut Coach · Window Tab" "$NOTIFS" || { echo "FAIL: tab-click nudge missing: $(cat "$NOTIFS" 2>/dev/null)" >&2; exit 1; }
+grep -q "Prefix + f" "$NOTIFS" || { echo "FAIL: tab-click tip missing Prefix + f" >&2; exit 1; }
+count_before=$(wc -l < "$NOTIFS")
+printf '%s\ttmux\troot:MouseDown1Status\twindow\ts:1\t\n' "$now" >> "$XDG_STATE_HOME/flow/keys.tsv"
+python3 "$KT" coach check
+count_after=$(wc -l < "$NOTIFS")
+[ "$count_after" -eq "$count_before" ] || { echo "FAIL: cooldown did not suppress duplicate tab click" >&2; exit 1; }
+echo "PASS: Coach notifies on tab click and suppresses duplicates during cooldown"
+
+# With cooldown=0, verify pane click, Cockpit waiting agent, own-window git, and shell rules.
+: > "$NOTIFS"
+KEY_COACH_COOLDOWN=0 bash -c '
+  printf "%s\ttmux\troot:MouseDown1Pane\tpane\ts:0\t\n" "'"$now"'" >> "'"$XDG_STATE_HOME"'/flow/keys.tsv"
+  python3 "'"$KT"'" coach check
+  printf "%s\tcockpit\tenter\tpermission\ts:1\ts:0\n" "'"$now"'" >> "'"$XDG_STATE_HOME"'/flow/keys.tsv"
+  python3 "'"$KT"'" coach check
+  printf "%s\tcockpit\tg\tidle\ts:0\ts:0\n" "'"$now"'" >> "'"$XDG_STATE_HOME"'/flow/keys.tsv"
+  python3 "'"$KT"'" coach check
+  python3 "'"$KT"'" coach shell -- "cd /var/log/journal"
+  python3 "'"$KT"'" coach shell -- "ai-quota -v"
+'
+grep -q "Shortcut Coach · Pane Focus" "$NOTIFS" || { echo "FAIL: pane-focus nudge missing" >&2; exit 1; }
+grep -q "Shortcut Coach · Waiting Agent" "$NOTIFS" || { echo "FAIL: waiting-agent nudge missing" >&2; exit 1; }
+grep -q "Shortcut Coach · Git Review" "$NOTIFS" || { echo "FAIL: own-git nudge missing" >&2; exit 1; }
+grep -q "Shortcut Coach · Navigation" "$NOTIFS" || { echo "FAIL: shell cd nudge missing" >&2; exit 1; }
+grep -q "Shortcut Coach · AI Quota" "$NOTIFS" || { echo "FAIL: shell ai-quota nudge missing" >&2; exit 1; }
+echo "PASS: Coach fires accurate tips across mouse, Cockpit, and shell rules"
+
+# Off and snooze suppress notifications while still advancing cursor.
+: > "$NOTIFS"
+python3 "$KT" coach off >/dev/null
+KEY_COACH_COOLDOWN=0 python3 "$KT" coach shell -- "ai-launch"
+[ ! -s "$NOTIFS" ] || { echo "FAIL: coach off still notified" >&2; exit 1; }
+python3 "$KT" coach on >/dev/null
+python3 "$KT" coach snooze 30 >/dev/null
+KEY_COACH_COOLDOWN=0 python3 "$KT" coach shell -- "ai-launch"
+[ ! -s "$NOTIFS" ] || { echo "FAIL: coach snooze still notified" >&2; exit 1; }
+python3 "$KT" coach on >/dev/null
+echo "PASS: Coach off and snooze suppress notifications cleanly"
+
 echo "=== All Key Telemetry Tests Passed ==="

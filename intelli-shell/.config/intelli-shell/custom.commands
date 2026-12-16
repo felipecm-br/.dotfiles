@@ -967,3 +967,17 @@ superwhisper vocab add {{term}}
 # Superwhisper: map misheard sounds to the right word
 superwhisper vocab pronounce {{word}} "{{sounds_like}}"
 
+# Shortcut Coach: show real-time coaching status, cooldown, and recent nudges
+key-coach status
+
+# Shortcut Coach: enable real-time shortcut coaching notifications
+key-coach on
+
+# Shortcut Coach: disable real-time shortcut coaching notifications
+key-coach off
+
+# Shortcut Coach: snooze coaching notifications for N minutes (default 60)
+key-coach snooze {{minutes}}
+
+# Shortcut Coach: send a sample desktop toast to test notifications
+key-coach test

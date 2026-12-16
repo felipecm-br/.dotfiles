@@ -1,0 +1,9 @@
+[Unit]
+Description=key-coach: watch tmux/Cockpit key telemetry for real-time shortcut tips
+Documentation=file://%h/.dotfiles/main/docs/architecture/evidence-based-telemetry-and-deep-work.md
+
+[Path]
+PathModified=%h/.local/state/flow/keys.tsv
+
+[Install]
+WantedBy=default.target

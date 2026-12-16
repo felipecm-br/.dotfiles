@@ -7,6 +7,7 @@ existed.
                    left alone) so each press is logged
                    (run from tmux.conf; `set -g @key_telemetry off` disables it)
   report [--days N] usage, unused bindings and faster-path suggestions (default 14 days)
+  coach [action]   real-time shortcut coaching notifications (check|shell|status|on|off|snooze|test)
 
 Presses land in $XDG_STATE_HOME/flow/keys.tsv through `waymux keylog`; the Cockpit logs its
 own keys the same way. Columns: epoch, context, key, row state, row target, origin window.
@@ -14,6 +15,8 @@ own keys the same way. Columns: epoch, context, key, row state, row target, orig
 
 import argparse
 import collections
+import fcntl
+import json
 import os
 import re
 import shutil
@@ -22,10 +25,12 @@ import sys
 import tempfile
 import time
 import tomllib
-from typing import Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
 STATE_HOME = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
 KEYS_TSV = os.path.join(STATE_HOME, "flow", "keys.tsv")
+COACH_STATE = os.path.join(STATE_HOME, "flow", "coach.json")
+COACH_LOCK = os.path.join(STATE_HOME, "flow", "coach.lock")
 TMUX_CONF = os.path.expanduser("~/.config/tmux/tmux.conf")
 # Same place as waymux's presets::runtime_dir().
 _RUNTIME = os.environ.get("XDG_RUNTIME_DIR")
@@ -473,15 +478,453 @@ def report(days: int) -> int:
     return 0
 
 
+# ---------- real-time coach ----------
+
+DEFAULT_COACH_COOLDOWN = 180
+DEFAULT_COACH_MIN_GAP = 20
+PEEK_WINDOW_SECS = 600
+
+# Keys whose rapid repeats are intentional (pane navigation, resizing, scrolling, popups).
+COACH_REPEAT_OK_KEYS = {
+    "prefix:C-h", "prefix:C-j", "prefix:C-k", "prefix:C-l",
+    "root:C-h", "root:C-j", "root:C-k", "root:C-l",
+    "prefix:Space", "prefix:C-Space", "prefix:Up", "prefix:Down", "prefix:Left", "prefix:Right",
+}
+
+SHELL_COACH_RULES: List[Tuple[str, re.Pattern, str, str]] = [
+    (
+        "shell_quota",
+        re.compile(r"^ai-quota(?:\s+(?:-v|--visual|--report))?$"),
+        "Shortcut Coach · AI Quota",
+        "Typed ai-quota → press Prefix + u from any pane",
+    ),
+    (
+        "shell_launch",
+        re.compile(r"^ai-launch(?:\s+--menu)?$"),
+        "Shortcut Coach · AI Launch",
+        "Typed ai-launch → press Prefix + a (or Ctrl + Shift + A)",
+    ),
+    (
+        "shell_git",
+        re.compile(r"^(?:lazygitrs|lg)(?:\s+-d)?$"),
+        "Shortcut Coach · Git Review",
+        "Typed lazygitrs → press Ctrl + G directly (Dual-Diff)",
+    ),
+    (
+        "shell_checkpoint",
+        re.compile(r"^waymux\s+checkpoint(?:\s+(?:list|ls|diff|restore).*)?$"),
+        "Shortcut Coach · Checkpoints",
+        "Typed waymux checkpoint → press Prefix + Z to inspect or restore turns",
+    ),
+    (
+        "shell_failover",
+        re.compile(r"^ai-failover$"),
+        "Shortcut Coach · Failover",
+        "Typed ai-failover → press Prefix + F (1 chord)",
+    ),
+    (
+        "shell_prompt",
+        re.compile(r"^ai-prompt(?:\s+-t\s+\S+)?\s+(?:list|send|preset|picker).*$"),
+        "Shortcut Coach · Prompt Stash",
+        "Typed ai-prompt → use Ctrl + S (stash) or Prefix + v (edit)",
+    ),
+]
+
+
+def _coach_cooldown() -> int:
+    try:
+        return max(0, int(os.environ.get("KEY_COACH_COOLDOWN", DEFAULT_COACH_COOLDOWN)))
+    except ValueError:
+        return DEFAULT_COACH_COOLDOWN
+
+
+def _coach_min_gap(cooldown: int) -> int:
+    if "KEY_COACH_MIN_GAP" in os.environ:
+        try:
+            return max(0, int(os.environ["KEY_COACH_MIN_GAP"]))
+        except ValueError:
+            pass
+    return 0 if cooldown == 0 else min(DEFAULT_COACH_MIN_GAP, cooldown)
+
+
+def _default_coach_state() -> Dict[str, Any]:
+    return {
+        "enabled": True,
+        "snooze_until": 0,
+        "offset": 0,
+        "inode": 0,
+        "last_notified": {},
+        "last_any": 0,
+        "cockpit_opened_ts": 0,
+        "peek_times": [],
+        "recent_keys": [],
+    }
+
+
+def _load_coach_state() -> Tuple[Dict[str, Any], bool]:
+    state = _default_coach_state()
+    if not os.path.exists(COACH_STATE):
+        return state, False
+    try:
+        with open(COACH_STATE, encoding="utf-8") as f:
+            loaded = json.load(f)
+        if isinstance(loaded, dict):
+            state.update(loaded)
+        return state, True
+    except (OSError, json.JSONDecodeError):
+        return state, False
+
+
+def _save_coach_state(state: Dict[str, Any]) -> None:
+    os.makedirs(os.path.dirname(COACH_STATE), exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".coach-", suffix=".json", dir=os.path.dirname(COACH_STATE))
+    try:
+        os.chmod(tmp_path, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2, sort_keys=True)
+            f.write("\n")
+        os.replace(tmp_path, COACH_STATE)
+    except OSError:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+
+
+def _with_coach_lock(fn):
+    os.makedirs(os.path.dirname(COACH_LOCK), exist_ok=True)
+    with open(COACH_LOCK, "a+", encoding="utf-8") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        try:
+            return fn()
+        finally:
+            fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+
+
+def send_coach_notification(title: str, body: str) -> bool:
+    """Send a low-urgency, self-replacing desktop toast (or tmux status toast headless)."""
+    if shutil.which("notify-send") and (
+        os.environ.get("WAYLAND_DISPLAY")
+        or os.environ.get("DISPLAY")
+        or os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+    ):
+        try:
+            res = subprocess.run(
+                [
+                    "notify-send",
+                    "-u", "low",
+                    "-t", "5000",
+                    "-a", "Shortcut Coach",
+                    "-i", "input-keyboard",
+                    "-h", "string:x-canonical-private-synchronous:key-coach",
+                    title,
+                    body,
+                ],
+                capture_output=True,
+                timeout=3,
+            )
+            if res.returncode == 0:
+                return True
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    if shutil.which("tmux") and os.environ.get("TMUX"):
+        try:
+            res = subprocess.run(
+                ["tmux", "display-message", "-d", "4000", f"⌨ {title}: {body}"],
+                capture_output=True,
+                timeout=2,
+            )
+            return res.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return False
+
+
+def _coach_eval_press(p: Press, state: Dict[str, Any]) -> Optional[Tuple[str, str, str]]:
+    """Return (rule_id, title, body) if a single logged press had a faster H=0 path."""
+    if p.ctx == "tmux":
+        if p.key in ("prefix:Space", "prefix:C-Space"):
+            state["cockpit_opened_ts"] = p.ts
+            return None
+        if p.key.startswith("root:MouseDown1Status") and p.state == "window":
+            return (
+                "mouse_tab",
+                "Shortcut Coach · Window Tab",
+                "Tab click → use Prefix + f (hints), Ctrl + ` or Ctrl + 1..9",
+            )
+        if p.key == "root:MouseDown1Pane" and p.state == "pane":
+            return (
+                "mouse_pane",
+                "Shortcut Coach · Pane Focus",
+                "Pane click → use Ctrl + h / j / k / l from Home Row",
+            )
+        if not MOUSE_RE.search(p.key) and p.key not in COACH_REPEAT_OK_KEYS:
+            recent = [r for r in state.get("recent_keys", []) if p.ts - r[0] <= 3]
+            recent.append([p.ts, p.key])
+            state["recent_keys"] = recent[-6:]
+            same = [r for r in recent if r[1] == p.key]
+            if len(same) == 3:
+                pretty = key_name(f"tmux:{p.key}")
+                return (
+                    "key_repeat",
+                    "Shortcut Coach · Direct Jump",
+                    f"{pretty} pressed 3× → jump straight with Prefix + f or Ctrl + 1..9",
+                )
+        return None
+
+    if p.ctx.startswith("cockpit"):
+        opened_ts = int(state.get("cockpit_opened_ts") or 0)
+        state["cockpit_opened_ts"] = 0
+        if p.key == "enter" and p.state in WAITING:
+            return (
+                "cockpit_waiting",
+                "Shortcut Coach · Waiting Agent",
+                "Cockpit → Enter on waiting agent → use Prefix + j (1 chord)",
+            )
+        if p.key in GIT_KEYS and p.target and p.target == p.origin:
+            return (
+                "cockpit_own_git",
+                "Shortcut Coach · Git Review",
+                "Cockpit → g on this window → press Ctrl + G directly",
+            )
+        if p.key in ("s", "ctrl-s"):
+            return (
+                "cockpit_session",
+                "Shortcut Coach · Sessions",
+                "Cockpit → s → press Prefix + s directly",
+            )
+        if p.key == "esc" and opened_ts and 0 <= p.ts - opened_ts <= 15:
+            peeks = [t for t in state.get("peek_times", []) if p.ts - t <= PEEK_WINDOW_SECS]
+            peeks.append(p.ts)
+            state["peek_times"] = peeks[-5:]
+            if len(peeks) >= 3:
+                state["peek_times"] = []
+                return (
+                    "cockpit_peek",
+                    "Shortcut Coach · Agent Status",
+                    "3× Cockpit → Esc glances → check status bar pills or Prefix + j",
+                )
+    return None
+
+
+def _coach_eval_shell(command: str) -> Optional[Tuple[str, str, str]]:
+    cmd = re.sub(r"\s+", " ", command).strip()
+    if not cmd:
+        return None
+    if cmd.startswith("cd "):
+        arg = cmd[3:].strip()
+        if arg not in ("", "-", "..", "~", "../..", "./"):
+            return (
+                "shell_cd",
+                "Shortcut Coach · Navigation",
+                "Typed cd <path> → use j <query> (frecency) or Tab on empty prompt",
+            )
+        return None
+    for rule_id, rx, title, body in SHELL_COACH_RULES:
+        if rx.match(cmd):
+            return (rule_id, title, body)
+    return None
+
+
+def _coach_can_notify(rule_id: str, state: Dict[str, Any], now: int) -> bool:
+    if os.environ.get("KEY_COACH") == "0":
+        return False
+    if not state.get("enabled", True):
+        return False
+    if now < int(state.get("snooze_until") or 0):
+        return False
+    cooldown = _coach_cooldown()
+    min_gap = _coach_min_gap(cooldown)
+    last_any = int(state.get("last_any") or 0)
+    if min_gap > 0 and now - last_any < min_gap:
+        return False
+    last_rule = int(state.get("last_notified", {}).get(rule_id) or 0)
+    if cooldown > 0 and now - last_rule < cooldown:
+        return False
+    return True
+
+
+def _coach_emit(candidate: Tuple[str, str, str], state: Dict[str, Any], now: int) -> bool:
+    rule_id, title, body = candidate
+    if not _coach_can_notify(rule_id, state, now):
+        return False
+    if send_coach_notification(title, body):
+        state.setdefault("last_notified", {})[rule_id] = now
+        state["last_any"] = now
+        return True
+    return False
+
+
+def coach_check() -> int:
+    def _run() -> int:
+        state, existed = _load_coach_state()
+        if not os.path.exists(KEYS_TSV):
+            if not existed:
+                _save_coach_state(state)
+            return 0
+        st = os.stat(KEYS_TSV)
+        if not existed:
+            # First run: anchor at current EOF so historical events never trigger a flood.
+            state["inode"] = st.st_ino
+            state["offset"] = st.st_size
+            _save_coach_state(state)
+            return 0
+        if st.st_ino != state.get("inode") or st.st_size < int(state.get("offset") or 0):
+            state["inode"] = st.st_ino
+            state["offset"] = 0
+        if st.st_size == int(state.get("offset") or 0):
+            return 0
+        with open(KEYS_TSV, "rb") as f:
+            f.seek(int(state["offset"]))
+            chunk = f.read()
+            new_offset = f.tell()
+        state["offset"] = new_offset
+        state["inode"] = st.st_ino
+
+        now = int(time.time())
+        last_candidate: Optional[Tuple[str, str, str]] = None
+        for raw in chunk.decode("utf-8", errors="ignore").splitlines():
+            p = raw.rstrip("\n").split("\t")
+            if len(p) < 3 or not p[0].isdigit():
+                continue
+            p += [""] * (6 - len(p))
+            press = Press(int(p[0]), p[1], p[2], p[3], p[4], p[5])
+            cand = _coach_eval_press(press, state)
+            if cand is not None:
+                last_candidate = cand
+        if last_candidate is not None:
+            _coach_emit(last_candidate, state, now)
+        _save_coach_state(state)
+        return 0
+
+    return _with_coach_lock(_run)
+
+
+def coach_shell(command: str) -> int:
+    cand = _coach_eval_shell(command)
+    if cand is None:
+        return 0
+
+    def _run() -> int:
+        state, existed = _load_coach_state()
+        if not existed and os.path.exists(KEYS_TSV):
+            st = os.stat(KEYS_TSV)
+            state["inode"] = st.st_ino
+            state["offset"] = st.st_size
+        _coach_emit(cand, state, int(time.time()))
+        _save_coach_state(state)
+        return 0
+
+    return _with_coach_lock(_run)
+
+
+def coach_toggle(enabled: bool) -> int:
+    def _run() -> int:
+        state, existed = _load_coach_state()
+        if not existed and os.path.exists(KEYS_TSV):
+            st = os.stat(KEYS_TSV)
+            state["inode"] = st.st_ino
+            state["offset"] = st.st_size
+        state["enabled"] = enabled
+        if enabled:
+            state["snooze_until"] = 0
+        _save_coach_state(state)
+        print(f"key-coach: {'enabled' if enabled else 'disabled'}")
+        return 0
+
+    return _with_coach_lock(_run)
+
+
+def coach_snooze(minutes: int) -> int:
+    def _run() -> int:
+        state, existed = _load_coach_state()
+        if not existed and os.path.exists(KEYS_TSV):
+            st = os.stat(KEYS_TSV)
+            state["inode"] = st.st_ino
+            state["offset"] = st.st_size
+        until = int(time.time()) + max(1, minutes) * 60
+        state["snooze_until"] = until
+        _save_coach_state(state)
+        print(f"key-coach: snoozed for {max(1, minutes)}m (until {time.strftime('%H:%M', time.localtime(until))})")
+        return 0
+
+    return _with_coach_lock(_run)
+
+
+def coach_status() -> int:
+    state, existed = _load_coach_state()
+    now = int(time.time())
+    enabled = state.get("enabled", True) and os.environ.get("KEY_COACH") != "0"
+    snooze_until = int(state.get("snooze_until") or 0)
+    snoozed = snooze_until > now
+    cooldown = _coach_cooldown()
+    status = "snoozed" if snoozed else ("enabled" if enabled else "disabled")
+    if snoozed:
+        rem = (snooze_until - now + 59) // 60
+        status += f" ({rem}m left)"
+    print(f"key-coach: {status} · cooldown={cooldown}s · min_gap={_coach_min_gap(cooldown)}s")
+    print(f"  state:   {COACH_STATE} ({'initialized' if existed else 'not yet initialized'})")
+    print(f"  log:     {KEYS_TSV} (offset={state.get('offset', 0)})")
+    if shutil.which("systemctl"):
+        res = subprocess.run(
+            ["systemctl", "--user", "is-active", "key-coach.path"],
+            capture_output=True, text=True, timeout=3,
+        )
+        print(f"  watcher: key-coach.path ({res.stdout.strip() or 'inactive'})")
+    last = state.get("last_notified") or {}
+    if last:
+        print("  recent nudges:")
+        for rule, ts in sorted(last.items(), key=lambda kv: -kv[1])[:8]:
+            age_m = max(0, (now - int(ts)) // 60)
+            print(f"    - {rule:18s} {age_m}m ago")
+    return 0
+
+
+def coach_test() -> int:
+    ok = send_coach_notification(
+        "Shortcut Coach · Ready",
+        "Tab click → Prefix + f or Ctrl + 1..9 │ Waiting agent → Prefix + j",
+    )
+    print("key-coach: test notification sent" if ok else "key-coach: no notification channel available")
+    return 0 if ok else 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd")
     sub.add_parser("install")
     rep = sub.add_parser("report")
     rep.add_argument("--days", type=int, default=14)
+    coach_p = sub.add_parser("coach")
+    coach_sub = coach_p.add_subparsers(dest="coach_cmd")
+    coach_sub.add_parser("check")
+    coach_sub.add_parser("status")
+    coach_sub.add_parser("on")
+    coach_sub.add_parser("off")
+    coach_sub.add_parser("test")
+    sn = coach_sub.add_parser("snooze")
+    sn.add_argument("minutes", type=int, nargs="?", default=60)
+    sh = coach_sub.add_parser("shell")
+    sh.add_argument("command", nargs="+")
+
     args = parser.parse_args(argv)
     if args.cmd == "install":
         return install()
+    if args.cmd == "coach":
+        c = args.coach_cmd or "status"
+        if c == "check":
+            return coach_check()
+        if c == "shell":
+            return coach_shell(" ".join(args.command))
+        if c == "on":
+            return coach_toggle(True)
+        if c == "off":
+            return coach_toggle(False)
+        if c == "snooze":
+            return coach_snooze(args.minutes)
+        if c == "test":
+            return coach_test()
+        return coach_status()
     return report(getattr(args, "days", 14))
 
 

@@ -208,6 +208,23 @@ autoload -Uz add-zsh-hook
 add-zsh-hook -d chpwd wm_chpwd 2>/dev/null
 add-zsh-hook chpwd wm_smart_chpwd
 
+# Zero-fork preexec shortcut coach: only forks a background nudge when an exact
+# slower CLI command is typed instead of its H=0 tmux/shell shortcut.
+_key_coach_preexec() {
+    [[ "${KEY_COACH:-1}" == "0" ]] && return 0
+    (( $+commands[key-coach] )) || return 0
+    local cmd="${1#"${1%%[![:space:]]*}"}"
+    case "$cmd" in
+        "cd -"|"cd .."|"cd ~"|"cd ../.."|"cd ./")
+            return 0
+            ;;
+        "cd "*|"ai-quota"|"ai-quota "*|"ai-launch"|"ai-launch "*|"lazygitrs"|"lazygitrs "*|"lg"|"lg "*|"waymux checkpoint"*|"ai-failover"|"ai-prompt "*)
+            key-coach shell -- "$cmd" >/dev/null 2>&1 &!
+            ;;
+    esac
+}
+add-zsh-hook preexec _key_coach_preexec
+
 # Register a freshly cloned repository in Waymaker frecency so it is immediately
 # discoverable as a session in the AI workflow picker (skipping /tmp scratch clones).
 _wm_register_cloned_repo() {

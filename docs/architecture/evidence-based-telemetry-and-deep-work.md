@@ -149,3 +149,12 @@ Which shortcuts you use, which you never press, and where a shorter path existed
 
 The report also prints a mouse line: total clicks and how many changed pane or window. Each logged event costs about 1.7 ms of CPU (one `sh` plus `waymux keylog`) in the background, so a click or key press keeps its latency.
 
+### Real-Time Shortcut Coach (`key-coach`)
+
+To reinforce $H=0$ habits in the moment rather than waiting for a weekly report, [`key-coach`](../../utils/.local/bin/key-coach) (`key-telemetry.py coach`) watches `$XDG_STATE_HOME/flow/keys.tsv` through a zero-polling `systemd --user` path unit ([`key-coach.path`](../../utils/.config/systemd/user/key-coach.path) → [`key-coach.service`](../../utils/.config/systemd/user/key-coach.service)) and pairs with a zero-fork Zsh `preexec` pattern matcher (`_key_coach_preexec` in [`zsh/.zsh/utils/functions.zsh`](../../zsh/.zsh/utils/functions.zsh)).
+
+- **Zero hot-path latency:** tmux and Cockpit binds still call only `waymux keylog` (`~1 ms` in the background); `inotify` triggers `key-coach check` out of band and seeks directly to its saved byte offset (`$XDG_STATE_HOME/flow/coach.json`, `0600`), anchoring at EOF on first run so historical events never flood notifications.
+- **Anti-fatigue delivery:** nudges are sent via `notify-send -u low -t 5000 -h string:x-canonical-private-synchronous:key-coach` (replacing any prior toast instead of stacking, falling back to `tmux display-message` in headless SSH sessions), gated by a **180 s per-rule cooldown** (`KEY_COACH_COOLDOWN`) and a **20 s global gap** (`KEY_COACH_MIN_GAP`).
+- **Covered habits:** status-bar tab clicks (`Prefix + f` / `Ctrl + 1..9`), cross-pane clicks (`Ctrl + h/j/k/l`), Cockpit `Enter` on waiting agents (`Prefix + j`), Cockpit `g` on the origin window (`Ctrl + G`), Cockpit `s` (`Prefix + s`), 3× Cockpit → `Esc` glances, 3× rapid non-repeat tmux stepping, and typed shell commands (`cd <path>`, `ai-quota`, `ai-launch`, `lazygitrs`, `waymux checkpoint`, `ai-failover`, `ai-prompt`).
+- **Controls:** `key-coach status`, `key-coach on`, `key-coach off`, `key-coach snooze [minutes]`, `key-coach test` (or `KEY_COACH=0` per shell).
+

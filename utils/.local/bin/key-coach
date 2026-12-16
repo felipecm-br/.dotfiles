@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# utils/.local/bin/key-coach — real-time shortcut coaching notifications
+# Usage: key-coach [status|check|on|off|snooze [mins]|test|shell -- <cmd>]
+set -euo pipefail
+
+if [ "$#" -eq 0 ]; then
+  set -- status
+fi
+exec python3 "$HOME/.config/tmux/key-telemetry.py" coach "$@"
