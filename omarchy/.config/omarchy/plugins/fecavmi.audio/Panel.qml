@@ -199,10 +199,11 @@ Panel {
   onRawAudioSinksChanged: if (rawAudioSinks.length > 0) cachedAudioSinks = rawAudioSinks
   onRawAudioSourcesChanged: if (rawAudioSources.length > 0) cachedAudioSources = rawAudioSources
 
-  // ---- AI chime volume & per-event sounds (ai-sound-volume + ai-sound-switcher) ----
+  // ---- AI chime volume & per-event sounds (ai-sound-volume + ai-sounds.sh) ----
   // Volume is per time-of-day slot via utils/.local/bin/ai-sound-volume.
   // Sound selection per event (response, question, permission, error, triage)
-  // goes through utils/.local/bin/ai-sound-switcher and hot-reloads in waymux.
+  // goes through the plugin's bundled ai-sounds.sh helper and hot-reloads in waymux.
+  readonly property string aiSoundsScript: String(Qt.resolvedUrl("ai-sounds.sh")).replace(/^file:\/\//, "")
   property real chimeVolume: 0.5
   property string chimeSlot: ""
   readonly property bool chimeKnown: chimeSlot !== ""
@@ -264,7 +265,7 @@ Panel {
 
   function previewSoundPath(soundPath) {
     if (!soundPath) return
-    Quickshell.execDetached(["ai-sound-switcher", "preview", String(soundPath)])
+    Quickshell.execDetached([root.aiSoundsScript, "preview", String(soundPath)])
   }
 
   function previewEventSound(eventId) {
@@ -388,7 +389,7 @@ Panel {
 
   Process {
     id: aiSoundStatusProc
-    command: ["ai-sound-switcher", "status", "--json"]
+    command: [root.aiSoundsScript, "status", "--json"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -412,7 +413,7 @@ Panel {
     id: aiSoundSetProc
     property string eventId: "response"
     property string soundPath: "none"
-    command: ["ai-sound-switcher", "set", eventId, soundPath]
+    command: [root.aiSoundsScript, "set", eventId, soundPath]
     onExited: {
       if (root.soundApplyQueued) {
         root.soundApplyQueued = false

@@ -688,9 +688,6 @@ ai-memory run --jail {{agent}} --yolo
 # Verify the ai-jail sandbox can reach the host ai-memory daemon (forward_ports)
 ai-jail bash -c 'curl -s -m4 http://127.0.0.1:49374/healthz'
 
-# Manage AI notification sounds per event (response, question, permission, error, triage); also available inside the Audio bar panel (Super+Ctrl+Shift+S)
-ai-sound-switcher {{status|set|preview|reset|response|question|permission|error|triage}}
-
 # AI chime volume for the current time slot (up, down, set N, status, edit, reset); schedule: ~/.config/omarchy/sounds/ai-volume.schedule
 ai-sound-volume {{status|up|down|get|edit|reset}}
 

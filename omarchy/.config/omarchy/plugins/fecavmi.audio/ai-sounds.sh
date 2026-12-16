@@ -1,23 +1,17 @@
 #!/usr/bin/env bash
-# ai-sound-switcher — Manage AI notification sounds across all events.
-#
-# Events:
-#   response    Agent finished turn / idle      (default: 01-crystal-chime.wav)
-#   question    Agent asking a question         (default: 02-gentle-ping.wav)
-#   permission  Agent requesting approval       (default: 06-cyber-pulse.wav)
-#   error       Agent error or stalled          (default: 10-arcade-blip.wav)
-#   triage      Prefix+j triage jump landing    (default: 04-subtle-bell.wav)
+# ai-sounds.sh — Backend helper for the fecavmi.audio Omarchy bar panel.
+# Manages per-event AI notification sounds (response, question, permission, error, triage).
 #
 # Usage:
-#   ai-sound-switcher status [--json]              Show active sound per event (and catalog with --json)
-#   ai-sound-switcher set <event> <path|none> [--quiet]
-#                                                  Persist sound for an event and preview it
-#   ai-sound-switcher preview <path|none>          Preview an audio file (stops prior preview)
-#   ai-sound-switcher reset [event]                Clear runtime override(s) back to defaults/config.toml
-#   ai-sound-switcher [event]                      Interactive Waymaker TUI picker (default: response)
+#   ai-sounds.sh status [--json]              Active sound per event (+ catalog with --json)
+#   ai-sounds.sh set <event> <path|none> [--quiet]
+#                                             Persist sound for an event and preview it
+#   ai-sounds.sh preview <path|none>          Non-overlapping audio preview at scheduled volume
+#   ai-sounds.sh reset [event|all]            Clear runtime override(s) back to defaults/config.toml
 set -eo pipefail
 
 VALID_EVENTS="response question permission error triage"
+PID_FILE="/tmp/ai-sound-preview-$USER.pid"
 
 is_valid_event() {
   case "${1:-}" in
@@ -26,15 +20,54 @@ is_valid_event() {
   esac
 }
 
-format_title() {
-  local base name
-  base="$(basename "$1")"
-  name="${base%.*}"
-  # Strip leading numeric index prefix only (e.g. "01-crystal-chime" -> "crystal-chime")
-  name="$(printf '%s' "$name" | sed -E 's/^[0-9]+-//')"
-  name="${name//-/ }"
-  name="${name//_/ }"
-  printf '%s' "$name" | awk '{for(i=1;i<=NF;i++) $i=toupper(substr($i,1,1)) substr($i,2); print}'
+stop_preview() {
+  if [[ -f "$PID_FILE" ]]; then
+    local old_pid
+    old_pid=$(< "$PID_FILE" 2>/dev/null || true)
+    if [[ -n "$old_pid" ]] && kill -0 "$old_pid" 2>/dev/null; then
+      kill -9 "$old_pid" 2>/dev/null || true
+    fi
+    rm -f "$PID_FILE"
+  fi
+}
+
+cmd_preview() {
+  local sound_path="${1:-}"
+  stop_preview
+
+  if [[ -z "$sound_path" || "$sound_path" == "none" || "$sound_path" == "off" || "$sound_path" == "disabled" || "$sound_path" == "muted" ]]; then
+    return 0
+  fi
+
+  sound_path="${sound_path/#\~/$HOME}"
+  [[ -f "$sound_path" ]] || return 0
+
+  local play_bin="pw-play"
+  if ! command -v pw-play >/dev/null 2>&1; then
+    if command -v paplay >/dev/null 2>&1; then
+      play_bin="paplay"
+    elif command -v canberra-gtk-play >/dev/null 2>&1; then
+      play_bin="canberra-gtk-play -f"
+    else
+      play_bin="mpv --no-video --volume=85"
+    fi
+  fi
+
+  # Previews follow the scheduled chime volume, with an audible floor during muted slots.
+  local vol
+  vol="$(ai-sound-volume get 2>/dev/null || echo 100)"
+  [[ "$vol" =~ ^[0-9]+$ ]] || vol=100
+  (( vol == 0 )) && vol=50
+
+  local vol_args=()
+  case "$play_bin" in
+    pw-play) vol_args=(--volume "$(awk -v v="$vol" 'BEGIN { printf "%.2f", v / 100 }')") ;;
+    paplay)  vol_args=(--volume "$((vol * 65536 / 100))") ;;
+    mpv*)    play_bin="mpv --no-video --volume=$vol" ;;
+  esac
+
+  setsid $play_bin "${vol_args[@]}" "$sound_path" </dev/null >/dev/null 2>&1 &
+  echo "$!" > "$PID_FILE"
 }
 
 cmd_status() {
@@ -70,7 +103,6 @@ def expand_home(p: str) -> str:
         return os.path.join(home, p[2:])
     return p
 
-# Load optional [sound] section from waymux/config.toml
 waymux_sound = {}
 waymux_cfg = f"{home}/.config/waymux/config.toml"
 if os.path.isfile(waymux_cfg):
@@ -160,9 +192,8 @@ def add_sound(path: str, group: str):
 for f in sorted(glob.glob(f"{home}/.local/share/sounds/ai/*.wav")):
     add_sound(f, "ai")
 
-custom_exts = ("wav", "ogg", "oga", "mp3", "flac", "opus")
 custom_files = []
-for ext in custom_exts:
+for ext in ("wav", "ogg", "oga", "mp3", "flac", "opus"):
     custom_files.extend(glob.glob(f"{home}/.local/share/sounds/*.{ext}"))
 for f in sorted(custom_files):
     add_sound(f, "custom")
@@ -184,15 +215,6 @@ else:
 PY
 }
 
-cmd_preview() {
-  local sound_path="${1:-}"
-  if command -v ai-sound-play >/dev/null 2>&1; then
-    ai-sound-play "$sound_path"
-  else
-    "$HOME/.local/bin/ai-sound-play" "$sound_path"
-  fi
-}
-
 cmd_set() {
   local event="${1:-}"
   local sound_path="${2:-}"
@@ -204,13 +226,12 @@ cmd_set() {
     exit 1
   fi
   if [[ -z "$sound_path" ]]; then
-    echo "Usage: ai-sound-switcher set <event> <path|none> [--quiet]" >&2
+    echo "Usage: ai-sounds.sh set <event> <path|none> [--quiet]" >&2
     exit 1
   fi
 
   mkdir -p "$HOME/.config/omarchy/sounds" "$HOME/.config/waymux/sounds"
 
-  # Clear global mute marker if the user explicitly picks a sound
   if [[ "$sound_path" != "none" && "$sound_path" != "off" && "$sound_path" != "disabled" && "$sound_path" != "muted" ]]; then
     rm -f "$HOME/.config/omarchy/sounds/muted" "$HOME/.config/waymux/sounds/muted"
   fi
@@ -267,89 +288,14 @@ cmd_reset() {
   done
 }
 
-cmd_interactive() {
-  local event="${1:-response}"
-  if ! is_valid_event "$event"; then
-    echo "Error: invalid event '$event' (expected one of: $VALID_EVENTS)" >&2
-    exit 1
-  fi
-
-  local preset_file="$HOME/.config/waymaker/presets/sounds.toml"
-  [[ -f "$preset_file" ]] || preset_file="$HOME/.config/matchmaker/presets/sounds.toml"
-  local wm_bin
-  wm_bin=$(command -v wm || command -v mm || echo "$HOME/.local/bin/wm")
-
-  if [[ ! -x "$wm_bin" ]]; then
-    echo "Error: waymaker (wm) binary not found!" >&2
-    exit 1
-  fi
-  if [[ ! -f "$preset_file" ]]; then
-    echo "Error: Preset file not found at $preset_file" >&2
-    exit 1
-  fi
-
-  cleanup() {
-    local pid_file="/tmp/ai-sound-preview-$USER.pid"
-    if [[ -f "$pid_file" ]]; then
-      local old_pid
-      old_pid=$(< "$pid_file" 2>/dev/null || true)
-      [[ -n "$old_pid" ]] && kill -9 "$old_pid" 2>/dev/null || true
-      rm -f "$pid_file"
-    fi
-  }
-  trap cleanup EXIT
-
-  local selected_line
-  selected_line=$("$wm_bin" --no-read --config "$preset_file")
-  [[ -z "$selected_line" ]] && exit 0
-
-  local sound_path="${selected_line#*$'\t'}"
-  [[ -z "$sound_path" ]] && sound_path="$selected_line"
-
-  cmd_set "$event" "$sound_path"
-
-  if [[ "$sound_path" == "none" || "$sound_path" == "off" || "$sound_path" == "disabled" || "$sound_path" == "muted" ]]; then
-    if command -v omarchy-notification-send >/dev/null 2>&1; then
-      omarchy-notification-send "AI Sounds Muted" "Sound for $event disabled" -g "󰝟" -u normal 2>/dev/null || true
-    fi
-    echo -e "\033[1;33m󰝟 AI $event sound notifications disabled.\033[0m"
-  else
-    local title
-    title="$(format_title "$sound_path")"
-    if command -v omarchy-notification-send >/dev/null 2>&1; then
-      omarchy-notification-send "AI Sound Updated" "$event sound set to: $title" -g "$(waymux icon ai 2>/dev/null || echo '󱚤')" -u normal 2>/dev/null || true
-    fi
-    echo -e "\033[1;32m✓ AI $event sound set to:\033[0m \033[1;36m$title\033[0m"
-  fi
-}
-
-case "${1:-}" in
-  status)
-    shift
-    cmd_status "$@"
-    ;;
-  --json)
-    cmd_status --json
-    ;;
-  set)
-    shift
-    cmd_set "$@"
-    ;;
-  preview)
-    shift
-    cmd_preview "$@"
-    ;;
-  reset)
-    shift
-    cmd_reset "$@"
-    ;;
-  -h|--help|help)
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
-    ;;
-  "")
-    cmd_interactive response
-    ;;
+case "${1:-status}" in
+  status)  shift || true; cmd_status "$@" ;;
+  --json)  cmd_status --json ;;
+  set)     shift; cmd_set "$@" ;;
+  preview) shift; cmd_preview "$@" ;;
+  reset)   shift; cmd_reset "$@" ;;
   *)
-    cmd_interactive "$1"
+    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
     ;;
 esac

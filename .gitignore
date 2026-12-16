@@ -22,5 +22,5 @@ antigravity/.gemini/antigravity-cli/
 # Downloaded by .shell/install/packages/nerd-font-propo.zsh (stow folds ~/.local/share/fonts into the repo)
 fonts/.local/share/fonts/JetBrainsMonoNerdFontPropo/
 
-# Runtime sound selection state written by ai-sound-switcher (stow folds ~/.config/waymux into the repo)
+# Runtime sound selection state written by fecavmi.audio (stow folds ~/.config/waymux into the repo)
 waymux/.config/waymux/sounds/
