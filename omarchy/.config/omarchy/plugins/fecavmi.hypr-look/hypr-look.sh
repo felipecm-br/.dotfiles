@@ -159,6 +159,39 @@ if re.search(r'hl\.animation\(\{\s*leaf\s*=\s*"borderangle"[^)]*\)', text):
 else:
     text = text.rstrip() + f'\n{ba_line}\n'
 
+def mirror_child_leaves(text):
+    """Ensure child leaves overridden by Omarchy defaults (windowsIn, layersIn/Out,
+    fadeIn/Out, fadeLayersIn/Out) follow the preset's parent windows/layers/fade rules
+    unless the preset explicitly defines them."""
+    existing = set(re.findall(r'leaf\s*=\s*"([^"]+)"', text))
+    parent_lines = {}
+    for m in re.finditer(r'hl\.animation\(\{\s*leaf\s*=\s*"([^"]+)"[^)]*\}\)', text):
+        parent_lines[m.group(1)] = m.group(0)
+
+    extra = []
+    mirrors = [
+        ("windows", ["windowsIn"]),
+        ("layers", ["layersIn", "layersOut"]),
+        ("fade", ["fadeIn", "fadeOut", "fadeLayersIn", "fadeLayersOut"]),
+    ]
+    for parent, children in mirrors:
+        if parent not in parent_lines:
+            continue
+        base_line = parent_lines[parent]
+        for child in children:
+            if child not in existing:
+                extra.append(re.sub(
+                    r'(leaf\s*=\s*")' + re.escape(parent) + r'"',
+                    rf'\1{child}"',
+                    base_line,
+                    count=1,
+                ))
+    if extra:
+        text = text.rstrip() + "\n" + "\n".join(extra) + "\n"
+    return text
+
+text = mirror_child_leaves(text)
+
 with open(out_file, "w", encoding="utf-8") as f:
     f.write(text)
 PY
@@ -278,6 +311,43 @@ def anim_summary(txt):
         parts.append(f"workspaces {m_ws.group(1)}")
     return " · ".join(parts) if parts else "Custom curve"
 
+def anim_preview(txt):
+    curves = {
+        "default": [0.0, 0.75, 0.15, 1.0],
+        "linear": [0.0, 0.0, 1.0, 1.0],
+        "easeOutQuint": [0.23, 1.0, 0.32, 1.0],
+    }
+    for m in re.finditer(
+        r'hl\.curve\(\s*"([^"]+)"\s*,\s*\{[^}]*points\s*=\s*\{\s*\{\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\}\s*,\s*\{\s*([-0-9.]+)\s*,\s*([-0-9.]+)\s*\}\s*\}',
+        txt,
+    ):
+        curves[m.group(1)] = [float(m.group(i)) for i in range(2, 6)]
+
+    # Prefer windowsIn if explicitly defined (e.g. 01-hyde), otherwise windows
+    leaf_match = re.search(r'hl\.animation\(\{\s*leaf\s*=\s*"windowsIn"([^)]*)\}\)', txt)
+    if not leaf_match:
+        leaf_match = re.search(r'hl\.animation\(\{\s*leaf\s*=\s*"windows"([^)]*)\}\)', txt)
+    body = leaf_match.group(1) if leaf_match else ""
+
+    m_sp = re.search(r'speed\s*=\s*([0-9.]+)', body)
+    m_bz = re.search(r'bezier\s*=\s*"([^"]+)"', body)
+    m_st = re.search(r'style\s*=\s*"([^"]+)"', body)
+
+    speed_val = float(m_sp.group(1)) if m_sp else 4.0
+    bz_name = m_bz.group(1) if m_bz else "default"
+    style_val = m_st.group(1) if m_st else "popin"
+    pts = curves.get(bz_name, curves["default"])
+    m_pct = re.search(r'popin\s+(\d+)%', style_val)
+    popin_pct = int(m_pct.group(1)) if m_pct else 0
+
+    return {
+        "curveName": bz_name,
+        "bezier": pts,
+        "speed": speed_val,
+        "style": style_val,
+        "popinPercent": popin_pct,
+    }
+
 animations = []
 for f in sorted(glob.glob(os.path.join(anims_dir, "*.lua"))):
     raw_title = first_comment(f) or os.path.basename(f)
@@ -289,6 +359,7 @@ for f in sorted(glob.glob(os.path.join(anims_dir, "*.lua"))):
         "path": f,
         "title": clean_title,
         "summary": anim_summary(txt),
+        "preview": anim_preview(txt),
         "isActive": raw_title == active_anim_header,
     })
 
@@ -328,14 +399,16 @@ cmd_apply_border() {
 cmd_preview_anim() {
   local anim_path="${1:-}"
   local speed
+  local enabled="${3:-true}"
   [[ -f "$anim_path" ]] || { echo "Animation preset not found: $anim_path" >&2; exit 1; }
   speed="$(clamp_speed "${2:-100}")"
+  [[ "$enabled" == "true" || "$enabled" == "false" ]] || enabled="true"
 
   local tmp_lua
   tmp_lua=$(mktemp --suffix=.lua)
   trap 'rm -f "$tmp_lua"' RETURN
-  patch_anim_lua "$anim_path" "$speed" "true" "$tmp_lua"
-  if (( speed > 0 )); then
+  patch_anim_lua "$anim_path" "$speed" "$enabled" "$tmp_lua"
+  if [[ "$enabled" == "true" ]] && (( speed > 0 )); then
     kick_borderangle_lua >> "$tmp_lua"
   fi
   eval_lua_file "$tmp_lua"
@@ -393,13 +466,24 @@ cmd_apply() {
 
 cmd_restore() {
   local tmp_lua
+  local tmp_anim
   tmp_lua=$(mktemp --suffix=.lua)
-  trap 'rm -f "$tmp_lua"' RETURN
+  tmp_anim=$(mktemp --suffix=.lua)
+  trap 'rm -f "$tmp_lua" "$tmp_anim"' RETURN
   : > "$tmp_lua"
   [[ -f "$LIVE_THEME_LUA" ]] && { cat "$LIVE_THEME_LUA" >> "$tmp_lua"; printf '\n' >> "$tmp_lua"; }
   if [[ -f "$ANIM_DEST" ]]; then
-    cat "$ANIM_DEST" >> "$tmp_lua"
-    if ! grep -Eq 'leaf[[:space:]]*=[[:space:]]*"borderangle"[^)]*enabled[[:space:]]*=[[:space:]]*false' "$ANIM_DEST"; then
+    local saved_speed=100
+    if grep -Eq 'leaf[[:space:]]*=[[:space:]]*"borderangle"[^)]*enabled[[:space:]]*=[[:space:]]*false' "$ANIM_DEST"; then
+      saved_speed=0
+    else
+      local parsed
+      parsed="$(sed -nE 's/.*leaf[[:space:]]*=[[:space:]]*"borderangle"[^)]*speed[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$ANIM_DEST" | head -n 1)"
+      [[ -n "$parsed" ]] && saved_speed="$(clamp_speed "$parsed")"
+    fi
+    patch_anim_lua "$ANIM_DEST" "$saved_speed" "keep" "$tmp_anim"
+    cat "$tmp_anim" >> "$tmp_lua"
+    if (( saved_speed > 0 )); then
       kick_borderangle_lua >> "$tmp_lua"
     fi
   fi

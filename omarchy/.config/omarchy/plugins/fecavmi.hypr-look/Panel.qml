@@ -52,6 +52,41 @@ Item {
   readonly property int currentSpeed: speedSteps[Math.max(0, Math.min(speedSteps.length - 1, speedIdx))]
   readonly property var currentBorder: (borderIdx >= 0 && borderIdx < borders.length) ? borders[borderIdx] : null
   readonly property var currentAnim: (animIdx >= 0 && animIdx < animations.length) ? animations[animIdx] : null
+  readonly property var currentAnimPreview: (currentAnim && currentAnim.preview)
+    ? currentAnim.preview
+    : ({ curveName: "default", bezier: [0.0, 0.75, 0.15, 1.0], speed: 4, style: "popin", popinPercent: 0 })
+
+  onActiveTabChanged: {
+    if (opened && activeTab === "animations") Qt.callLater(replayAnimPreview)
+  }
+
+  function rgbaCss(col, alpha) {
+    return "rgba(" + Math.round(col.r * 255) + "," + Math.round(col.g * 255) + "," + Math.round(col.b * 255) + "," + alpha + ")"
+  }
+
+  function replayAnimPreview() {
+    previewMotionAnim.stop()
+    var p = root.currentAnimPreview
+    var pts = (p && Array.isArray(p.bezier) && p.bezier.length >= 4) ? p.bezier : [0.0, 0.75, 0.15, 1.0]
+    var x1 = Math.max(0, Math.min(1, Number(pts[0])))
+    var y1 = Number(pts[1])
+    var x2 = Math.max(0, Math.min(1, Number(pts[2])))
+    var y2 = Number(pts[3])
+    if (!root.animationsEnabled) {
+      animStage.timeT = 1.0
+      animStage.progress = 1.0
+      curveCanvas.requestPaint()
+      return
+    }
+    var dur = Math.max(80, Math.round((Number(p.speed) || 4) * 100))
+    animStage.timeT = 0.0
+    animStage.progress = 0.0
+    timeAnim.duration = dur
+    progressAnim.duration = dur
+    progressAnim.easing.bezierCurve = [x1, y1, x2, y2, 1.0, 1.0]
+    curveCanvas.requestPaint()
+    previewMotionAnim.restart()
+  }
 
   function speedLabel(sp) {
     if (sp === 0) return "Static"
@@ -128,6 +163,7 @@ Item {
     if (!currentAnim) return
     dirtyAnim = true
     previewAnimTimer.restart()
+    replayAnimPreview()
   }
 
   function stepBorder(delta) {
@@ -158,6 +194,7 @@ Item {
     animationsEnabled = !animationsEnabled
     dirtyAnim = true
     Quickshell.execDetached([root.helperScript, "toggle-anims", animationsEnabled ? "true" : "false"])
+    replayAnimPreview()
   }
 
   function applyAndClose() {
@@ -212,6 +249,7 @@ Item {
           if (typeof data.speed === "number") root.speedIdx = root.speedToIndex(data.speed)
           if (typeof data.angle === "number") root.angleDeg = ((Math.round(data.angle / 45) * 45) % 360 + 360) % 360
           if (typeof data.animationsEnabled === "boolean") root.animationsEnabled = data.animationsEnabled
+          if (root.opened && root.activeTab === "animations") Qt.callLater(root.replayAnimPreview)
         } catch (e) {}
       }
     }
@@ -233,7 +271,8 @@ Item {
     previewAnimProc.command = [
       root.helperScript, "preview-anim",
       String(root.currentAnim.path),
-      String(root.currentSpeed)
+      String(root.currentSpeed),
+      root.animationsEnabled ? "true" : "false"
     ]
     previewAnimProc.running = true
   }
@@ -364,6 +403,11 @@ Item {
         } else {
           if (event.text === "m" || event.text === "M" || event.key === Qt.Key_Space) {
             root.toggleAnimations()
+            event.accepted = true
+            return
+          }
+          if (event.text === "p" || event.text === "P" || event.text === "r" || event.text === "R") {
+            root.replayAnimPreview()
             event.accepted = true
             return
           }
@@ -731,6 +775,198 @@ Item {
 
             PanelSeparator { foreground: root.fg }
 
+            // Live curve + miniature window motion preview stage
+            Rectangle {
+              id: animStage
+              width: parent.width
+              height: Style.space(76)
+              radius: Style.cornerRadius
+              color: Util.alpha(root.fg, 0.05)
+              border.width: 1
+              border.color: Util.alpha(root.fg, 0.12)
+
+              property real timeT: 1.0
+              property real progress: 1.0
+              onProgressChanged: curveCanvas.requestPaint()
+
+              ParallelAnimation {
+                id: previewMotionAnim
+                NumberAnimation {
+                  id: timeAnim
+                  target: animStage
+                  property: "timeT"
+                  from: 0.0
+                  to: 1.0
+                  duration: 400
+                  easing.type: Easing.Linear
+                }
+                NumberAnimation {
+                  id: progressAnim
+                  target: animStage
+                  property: "progress"
+                  from: 0.0
+                  to: 1.0
+                  duration: 400
+                  easing.type: Easing.Bezier
+                  easing.bezierCurve: [0.0, 0.75, 0.15, 1.0, 1.0, 1.0]
+                }
+              }
+
+              Canvas {
+                id: curveCanvas
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.margins: Style.space(8)
+                width: Style.space(94)
+
+                onPaint: {
+                  var ctx = getContext("2d")
+                  ctx.clearRect(0, 0, width, height)
+                  var padX = 8
+                  var padTop = 10
+                  var padBot = 10
+                  var plotW = width - padX * 2
+                  var plotH = height - padTop - padBot
+                  // Map y in [-0.55, 1.55] so bounce undershoot/overshoot never clip
+                  var yMin = -0.55
+                  var yMax = 1.55
+                  function mx(x) { return padX + x * plotW }
+                  function my(y) { return padTop + (yMax - y) / (yMax - yMin) * plotH }
+
+                  // Unit [0..1] reference box
+                  ctx.strokeStyle = root.rgbaCss(root.fg, 0.16)
+                  ctx.lineWidth = 1
+                  ctx.strokeRect(mx(0), my(1), plotW, my(0) - my(1))
+
+                  // Linear baseline
+                  ctx.beginPath()
+                  ctx.moveTo(mx(0), my(0))
+                  ctx.lineTo(mx(1), my(1))
+                  ctx.strokeStyle = root.rgbaCss(root.fg, 0.12)
+                  ctx.stroke()
+
+                  // Active preset cubic Bezier curve
+                  var p = root.currentAnimPreview
+                  var pts = (p && Array.isArray(p.bezier) && p.bezier.length >= 4) ? p.bezier : [0.0, 0.75, 0.15, 1.0]
+                  ctx.beginPath()
+                  ctx.moveTo(mx(0), my(0))
+                  ctx.bezierCurveTo(mx(pts[0]), my(pts[1]), mx(pts[2]), my(pts[3]), mx(1), my(1))
+                  ctx.strokeStyle = root.rgbaCss(Commons.Color.accent, root.animationsEnabled ? 0.95 : 0.35)
+                  ctx.lineWidth = 2
+                  ctx.stroke()
+
+                  // Live tracker dot on the curve
+                  ctx.beginPath()
+                  ctx.arc(mx(animStage.timeT), my(animStage.progress), 3.2, 0, Math.PI * 2)
+                  ctx.fillStyle = root.rgbaCss(root.fg, root.animationsEnabled ? 1.0 : 0.45)
+                  ctx.fill()
+                }
+              }
+
+              Item {
+                id: motionViewport
+                anchors.left: curveCanvas.right
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.margins: Style.space(8)
+                anchors.leftMargin: Style.space(6)
+                clip: true
+
+                Item {
+                  id: stageHeader
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.top: parent.top
+                  implicitHeight: Math.max(stageMeta.implicitHeight, stageReplay.implicitHeight)
+
+                  Text {
+                    id: stageMeta
+                    textFormat: Text.PlainText
+                    text: root.animationsEnabled
+                      ? (root.currentAnimPreview.curveName + " · " + root.currentAnimPreview.style + " · " + Math.round((Number(root.currentAnimPreview.speed) || 4) * 100) + "ms")
+                      : "Animations disabled · instant"
+                    color: root.fgDim
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    elide: Text.ElideRight
+                    anchors.left: parent.left
+                    anchors.right: stageReplay.left
+                    anchors.rightMargin: Style.space(6)
+                    anchors.verticalCenter: parent.verticalCenter
+                  }
+
+                  Text {
+                    id: stageReplay
+                    textFormat: Text.PlainText
+                    text: "↺ p"
+                    color: Commons.Color.accent
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                  }
+                }
+
+                Item {
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.top: stageHeader.bottom
+                  anchors.bottom: parent.bottom
+                  anchors.topMargin: Style.space(4)
+
+                  readonly property bool isSlide: String(root.currentAnimPreview.style || "").indexOf("slide") !== -1
+                  readonly property real startScale: {
+                    var pct = Number(root.currentAnimPreview.popinPercent) || 0
+                    if (pct > 0) return Math.max(0.55, Math.min(0.88, (pct - 15) / 100))
+                    return 0.45
+                  }
+
+                  Rectangle {
+                    id: previewWindow
+                    width: Style.space(74)
+                    height: Style.space(32)
+                    radius: Style.space(4)
+                    color: Util.alpha(Commons.Color.accent, 0.18)
+                    border.width: 1.5
+                    border.color: Commons.Color.accent
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: (parent.width - width) / 2 - (parent.isSlide ? Style.space(58) * (1.0 - animStage.progress) : 0)
+                    scale: parent.isSlide ? 1.0 : Math.max(0.1, parent.startScale + (1.0 - parent.startScale) * animStage.progress)
+                    opacity: Math.max(0.0, Math.min(1.0, 0.12 + animStage.progress * 0.88))
+
+                    Rectangle {
+                      anchors.left: parent.left
+                      anchors.right: parent.right
+                      anchors.top: parent.top
+                      anchors.margins: Style.space(4)
+                      height: Style.space(4)
+                      radius: Style.space(2)
+                      color: Util.alpha(root.fg, 0.55)
+                    }
+
+                    Rectangle {
+                      anchors.left: parent.left
+                      anchors.bottom: parent.bottom
+                      anchors.margins: Style.space(4)
+                      width: parent.width * 0.52
+                      height: Style.space(3)
+                      radius: Style.space(1)
+                      color: Util.alpha(root.fg, 0.28)
+                    }
+                  }
+                }
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.replayAnimPreview()
+              }
+            }
+
             Column {
               width: parent.width
               spacing: Style.space(3)
@@ -850,7 +1086,7 @@ Item {
               textFormat: Text.PlainText
               text: root.activeTab === "borders"
                 ? "j/k style · h/l speed · r angle · Tab switch"
-                : "j/k curve · m toggle · Tab switch · Esc undo"
+                : "j/k curve · p replay · m toggle · Tab switch"
               color: root.fgDim
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
