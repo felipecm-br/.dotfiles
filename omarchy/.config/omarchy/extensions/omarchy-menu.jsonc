@@ -59,9 +59,9 @@
   },
   "setup.sounds": {
     "icon": "󱚤",
-    "label": "AI Notification Sound",
-    "action": "omarchy-launch-tui ~/.local/bin/ai-sound-switcher",
+    "label": "AI Notification Sounds",
+    "action": "omarchy-shell fecavmi.audio.sounds open",
     "aliases": ["sounds", "ai-sounds", "notification-sounds"],
-    "description": "Select AI response notification sound with Waymaker"
+    "description": "Configure AI notification sounds per event in the Audio panel"
   }
 }

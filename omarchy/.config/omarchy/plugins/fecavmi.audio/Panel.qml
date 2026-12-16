@@ -199,16 +199,242 @@ Panel {
   onRawAudioSinksChanged: if (rawAudioSinks.length > 0) cachedAudioSinks = rawAudioSinks
   onRawAudioSourcesChanged: if (rawAudioSources.length > 0) cachedAudioSources = rawAudioSources
 
-  // ---- AI chime volume (ai-sound-volume) ----
-  // The level of the AI response chimes alone, set per time-of-day slot by
-  // utils/.local/bin/ai-sound-volume. Dragging or h/l rewrites the slot you are in.
+  // ---- AI chime volume & per-event sounds (ai-sound-volume + ai-sound-switcher) ----
+  // Volume is per time-of-day slot via utils/.local/bin/ai-sound-volume.
+  // Sound selection per event (response, question, permission, error, triage)
+  // goes through utils/.local/bin/ai-sound-switcher and hot-reloads in waymux.
   property real chimeVolume: 0.5
   property string chimeSlot: ""
   readonly property bool chimeKnown: chimeSlot !== ""
+  property var aiSoundEvents: []
+  property var aiAvailableSounds: []
+  property string expandedSoundEvent: ""
+  property bool pendingFocusSounds: false
+  property string pendingSoundEvent: ""
+  property string pendingSoundPath: ""
+  property bool soundApplyQueued: false
+
+  readonly property var chimeRows: {
+    var rows = []
+    for (var i = 0; i < aiSoundEvents.length; i++) {
+      var ev = aiSoundEvents[i]
+      var isExp = expandedSoundEvent === ev.id
+      rows.push({
+        kind: "event",
+        eventId: ev.id,
+        label: ev.label,
+        icon: ev.icon,
+        path: ev.path,
+        name: ev.name,
+        muted: !!ev.muted,
+        expanded: isExp
+      })
+      if (isExp) {
+        for (var j = 0; j < aiAvailableSounds.length; j++) {
+          var s = aiAvailableSounds[j]
+          rows.push({
+            kind: "option",
+            eventId: ev.id,
+            path: s.path,
+            name: s.name,
+            group: s.group,
+            isActive: (ev.muted && s.path === "none") || (!ev.muted && s.path === ev.path)
+          })
+        }
+      }
+    }
+    return rows
+  }
+
+  function chimeGroupGlyph(group) {
+    if (group === "none") return "󰝟"
+    if (group === "ai") return "󱚤"
+    if (group === "system") return "󰎁"
+    return "󰓃"
+  }
 
   function setChimeVolume(v) {
     chimeVolume = Math.max(0, Math.min(1, v))
     chimeSaveTimer.restart()
+  }
+
+  function refreshAiSounds() {
+    if (!aiSoundStatusProc.running) aiSoundStatusProc.running = true
+  }
+
+  function previewSoundPath(soundPath) {
+    if (!soundPath) return
+    Quickshell.execDetached(["ai-sound-switcher", "preview", String(soundPath)])
+  }
+
+  function previewEventSound(eventId) {
+    for (var i = 0; i < aiSoundEvents.length; i++) {
+      if (aiSoundEvents[i].id === eventId) {
+        if (!aiSoundEvents[i].muted && aiSoundEvents[i].path)
+          previewSoundPath(aiSoundEvents[i].path)
+        return
+      }
+    }
+  }
+
+  function soundNameForPath(soundPath) {
+    if (!soundPath || soundPath === "none") return "Muted"
+    for (var i = 0; i < aiAvailableSounds.length; i++) {
+      if (aiAvailableSounds[i].path === soundPath) return aiAvailableSounds[i].name
+    }
+    return soundPath
+  }
+
+  function applyEventSound(eventId, soundPath) {
+    var muted = soundPath === "none"
+    var nextName = soundNameForPath(soundPath)
+    var updated = []
+    for (var i = 0; i < aiSoundEvents.length; i++) {
+      var ev = aiSoundEvents[i]
+      if (ev.id === eventId) {
+        updated.push({
+          id: ev.id,
+          label: ev.label,
+          icon: ev.icon,
+          path: soundPath,
+          name: nextName,
+          muted: muted
+        })
+      } else {
+        updated.push(ev)
+      }
+    }
+    aiSoundEvents = updated
+    pendingSoundEvent = eventId
+    pendingSoundPath = soundPath
+    soundApplyTimer.restart()
+  }
+
+  function cycleEventSound(eventId, delta) {
+    if (aiAvailableSounds.length === 0) return
+    var curPath = "none"
+    for (var i = 0; i < aiSoundEvents.length; i++) {
+      if (aiSoundEvents[i].id === eventId) {
+        curPath = aiSoundEvents[i].muted ? "none" : aiSoundEvents[i].path
+        break
+      }
+    }
+    var idx = -1
+    for (var j = 0; j < aiAvailableSounds.length; j++) {
+      if (aiAvailableSounds[j].path === curPath) { idx = j; break }
+    }
+    var nextIdx = idx < 0
+      ? (delta > 0 ? 0 : aiAvailableSounds.length - 1)
+      : (idx + delta + aiAvailableSounds.length) % aiAvailableSounds.length
+    applyEventSound(eventId, aiAvailableSounds[nextIdx].path)
+  }
+
+  function eventRowIndex(eventId) {
+    for (var i = 0; i < chimeRows.length; i++) {
+      if (chimeRows[i].kind === "event" && chimeRows[i].eventId === eventId) return i
+    }
+    return 0
+  }
+
+  function toggleExpandSoundEvent(eventId) {
+    if (expandedSoundEvent === eventId) {
+      expandedSoundEvent = ""
+    } else {
+      expandedSoundEvent = eventId
+    }
+    selectedIndex = eventRowIndex(eventId)
+  }
+
+  function collapseSoundEvent() {
+    if (expandedSoundEvent === "") return
+    var evtId = expandedSoundEvent
+    expandedSoundEvent = ""
+    focusSection = "chime"
+    selectedIndex = eventRowIndex(evtId)
+  }
+
+  function selectSoundOption(eventId, soundPath) {
+    applyEventSound(eventId, soundPath)
+    if (expandedSoundEvent === eventId) {
+      expandedSoundEvent = ""
+      focusSection = "chime"
+      selectedIndex = eventRowIndex(eventId)
+    }
+  }
+
+  function focusSoundsSection() {
+    focusSection = "chime"
+    selectedIndex = chimeRows.length > 0 ? 0 : -1
+    cursorActive = true
+  }
+
+  function openAtSounds() {
+    if (opened) {
+      focusSoundsSection()
+    } else {
+      pendingFocusSounds = true
+      open()
+    }
+  }
+
+  ShellIpc {
+    target: "fecavmi.audio.sounds"
+    function open(): void { root.openAtSounds() }
+    function toggle(): void {
+      if (root.opened && root.focusSection === "chime") root.close()
+      else root.openAtSounds()
+    }
+  }
+
+  Process {
+    id: aiSoundStatusProc
+    command: ["ai-sound-switcher", "status", "--json"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try {
+          var parsed = JSON.parse(String(text))
+          if (parsed && Array.isArray(parsed.events)) root.aiSoundEvents = parsed.events.slice(0, 16)
+          if (parsed && Array.isArray(parsed.sounds)) root.aiAvailableSounds = parsed.sounds.slice(0, 128)
+          if (root.focusSection === "chime" && root.selectedIndex === -1 && root.pendingFocusSounds && root.chimeRows.length > 0) {
+            root.selectedIndex = 0
+            root.pendingFocusSounds = false
+          }
+          root.clampCursor()
+        } catch (e) {
+          // Ignore malformed output; keep previous list
+        }
+      }
+    }
+  }
+
+  Process {
+    id: aiSoundSetProc
+    property string eventId: "response"
+    property string soundPath: "none"
+    command: ["ai-sound-switcher", "set", eventId, soundPath]
+    onExited: {
+      if (root.soundApplyQueued) {
+        root.soundApplyQueued = false
+        aiSoundSetProc.eventId = root.pendingSoundEvent
+        aiSoundSetProc.soundPath = root.pendingSoundPath
+        aiSoundSetProc.running = true
+      }
+    }
+  }
+
+  Timer {
+    id: soundApplyTimer
+    interval: 40
+    onTriggered: {
+      if (aiSoundSetProc.running) {
+        root.soundApplyQueued = true
+        return
+      }
+      aiSoundSetProc.eventId = root.pendingSoundEvent
+      aiSoundSetProc.soundPath = root.pendingSoundPath
+      aiSoundSetProc.running = true
+    }
   }
 
   Process {
@@ -272,7 +498,7 @@ Panel {
   // Single cursor model shared by keyboard and mouse. Sections:
   //   "output"  — output slider + sink device list
   //   "input"   — input slider + source device list
-  //   "chime"   — AI chime volume slider (no device rows)
+  //   "chime"   — AI chime volume slider + per-event sound rows (and expanded options)
   //   "streams" — per-app playback streams
   // selectedIndex semantics within a section:
   //   -1            → on the slider row (h/l adjusts volume, m/Enter mute)
@@ -305,8 +531,9 @@ Panel {
   function sectionCount(section) {
     if (section === "output") return displayAudioSinks.length
     if (section === "input") return displayAudioSources.length
+    if (section === "chime") return chimeRows.length
     if (section === "streams") return displayAudioStreams.length
-    return 0  // "chime" has only its slider
+    return 0
   }
 
   function sectionVisible(section) {
@@ -402,8 +629,15 @@ Panel {
       setInputVolume(inputVolume + delta)
       return
     }
-    if (focusSection === "chime" && selectedIndex === -1) {
-      setChimeVolume(chimeVolume + delta)
+    if (focusSection === "chime") {
+      if (selectedIndex === -1) {
+        setChimeVolume(chimeVolume + delta)
+      } else if (selectedIndex >= 0 && selectedIndex < chimeRows.length) {
+        var row = chimeRows[selectedIndex]
+        if (row.kind === "event") cycleEventSound(row.eventId, delta > 0 ? 1 : -1)
+        else if (delta < 0) collapseSoundEvent()
+        else previewSoundPath(row.path)
+      }
       return
     }
     if (focusSection === "streams" && selectedIndex >= 0 && selectedIndex < displayAudioStreams.length) {
@@ -427,7 +661,15 @@ Panel {
       if (src) setDefaultSource(src)
       return
     }
-    if (focusSection === "chime") { previewChime(); return }
+    if (focusSection === "chime") {
+      if (selectedIndex === -1) { previewChime(); return }
+      if (selectedIndex >= 0 && selectedIndex < chimeRows.length) {
+        var cRow = chimeRows[selectedIndex]
+        if (cRow.kind === "event") toggleExpandSoundEvent(cRow.eventId)
+        else selectSoundOption(cRow.eventId, cRow.path)
+      }
+      return
+    }
     if (focusSection === "streams" && selectedIndex >= 0) {
       var st = nodeFor(displayAudioStreams[selectedIndex])
       if (st && st.audio) st.audio.muted = !st.audio.muted
@@ -437,11 +679,22 @@ Panel {
   onOpenedChanged: {
     if (opened) {
       refreshDisplayAudioModels()
-      focusSection = "output"
-      selectedIndex = -1  // first keyboard cursor reveal starts on the output slider
-      cursorActive = false
-      Qt.callLater(resetScroll)
+      refreshAiSounds()
+      expandedSoundEvent = ""
+      if (pendingFocusSounds) {
+        focusSection = "chime"
+        selectedIndex = chimeRows.length > 0 ? 0 : -1
+        cursorActive = true
+        if (chimeRows.length > 0) pendingFocusSounds = false
+      } else {
+        focusSection = "output"
+        selectedIndex = -1  // first keyboard cursor reveal starts on the output slider
+        cursorActive = false
+        Qt.callLater(resetScroll)
+      }
     } else {
+      expandedSoundEvent = ""
+      pendingFocusSounds = false
       clearDisplayAudioModels()
     }
   }
@@ -831,14 +1084,35 @@ Panel {
         else if (dx !== 0) root.adjustVolume(dx * 0.05)
       }
       onActivateRequested: if (root.cursorActive) root.activateCursor()
-      onCloseRequested: root.close()
+      onCloseRequested: {
+        if (root.expandedSoundEvent !== "") root.collapseSoundEvent()
+        else root.close()
+      }
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onTextKey: function(t) {
+        if (t === "p" || t === "P") {
+          if (!root.cursorActive || root.focusSection !== "chime") return
+          if (root.selectedIndex === -1) { root.previewChime(); return }
+          if (root.selectedIndex >= 0 && root.selectedIndex < root.chimeRows.length) {
+            var pRow = root.chimeRows[root.selectedIndex]
+            if (pRow.kind === "event") root.previewEventSound(pRow.eventId)
+            else root.previewSoundPath(pRow.path)
+          }
+          return
+        }
         // 'm' mutes whatever the cursor is on: focused section's slider
-        // for output/input, the focused stream for streams.
+        // for output/input, the focused stream for streams; on chime rows it previews.
         if (t === "m" || t === "M") {
           if (!root.cursorActive) return
-          if (root.focusSection === "chime") { root.previewChime(); return }
+          if (root.focusSection === "chime") {
+            if (root.selectedIndex === -1) { root.previewChime(); return }
+            if (root.selectedIndex >= 0 && root.selectedIndex < root.chimeRows.length) {
+              var mRow = root.chimeRows[root.selectedIndex]
+              if (mRow.kind === "event") root.previewEventSound(mRow.eventId)
+              else root.previewSoundPath(mRow.path)
+            }
+            return
+          }
           if (root.focusSection === "streams" && root.selectedIndex >= 0
               && root.selectedIndex < root.displayAudioStreams.length) {
             var s = root.nodeFor(root.displayAudioStreams[root.selectedIndex])
@@ -1186,6 +1460,7 @@ Panel {
               height: chimeSlider.implicitHeight + Style.spacing.controlGap
               hasCursor: root.cursorActive && root.focusSection === "chime" && root.selectedIndex === -1
               onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(chimeSliderRow)
+              Component.onCompleted: if (hasCursor) Qt.callLater(function() { root.ensureCursorVisible(chimeSliderRow) })
               foreground: root.bar.foreground
               outline: true
 
@@ -1212,6 +1487,18 @@ Panel {
                   root.focusSection = "chime"
                   root.selectedIndex = -1
                 }
+              }
+            }
+
+            Repeater {
+              model: root.chimeRows
+
+              ChimeRow {
+                required property var modelData
+                required property int index
+                width: panelColumn.width
+                row: modelData
+                rowIndex: index
               }
             }
           }
@@ -1251,6 +1538,169 @@ Panel {
   }
 
   // ---- Reusable inline components ----
+
+  // AI notification sound event & option row — cursor target inside the "chime" section.
+  // Collapsed event rows support h/l instant cycling, click/Enter to expand the full sound
+  // list inline, and p/m/right-click/play-button to audition without expanding.
+  component ChimeRow: CursorSurface {
+    id: chimeRow
+    required property var row
+    required property int rowIndex
+
+    readonly property bool isOption: row && row.kind === "option"
+    readonly property bool isCurrent: isOption ? !!row.isActive : !!(row && row.expanded)
+    readonly property bool canPlay: row && (isOption ? row.path !== "none" : !row.muted)
+
+    hasCursor: root.cursorActive && root.focusSection === "chime" && root.selectedIndex === rowIndex
+    onHasCursorChanged: if (hasCursor) root.ensureCursorVisible(chimeRow)
+    Component.onCompleted: if (hasCursor) Qt.callLater(function() { root.ensureCursorVisible(chimeRow) })
+    current: isCurrent
+    foreground: root.bar.foreground
+    fill: root.hoverFill
+    currentFill: root.selectedFill
+    implicitHeight: chimeInner.implicitHeight + (isOption ? Style.spacing.lg : Style.spacing.xl)
+
+    Item {
+      id: chimeInner
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      anchors.leftMargin: chimeRow.isOption ? Style.space(22) : Style.space(6)
+      anchors.rightMargin: Style.space(6)
+      implicitHeight: Math.max(chimeGlyph.implicitHeight, chimeLabel.implicitHeight, chimeTrail.implicitHeight)
+
+      Text {
+        id: chimeGlyph
+        textFormat: Text.PlainText
+        text: chimeRow.isOption
+          ? root.chimeGroupGlyph(chimeRow.row.group)
+          : (chimeRow.row ? chimeRow.row.icon : "")
+        color: root.bar.foreground
+        font.family: root.bar.fontFamily
+        font.pixelSize: chimeRow.isOption ? Style.font.body : Style.font.title
+        opacity: (chimeRow.row && ((chimeRow.isOption && chimeRow.row.path === "none") || (!chimeRow.isOption && chimeRow.row.muted))) ? 0.5 : 1.0
+        width: Style.space(20)
+        horizontalAlignment: Text.AlignHCenter
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      Text {
+        id: chimeLabel
+        textFormat: Text.PlainText
+        text: chimeRow.isOption
+          ? (chimeRow.row ? chimeRow.row.name : "")
+          : (chimeRow.row ? chimeRow.row.label : "")
+        color: root.bar.foreground
+        font.family: root.bar.fontFamily
+        font.pixelSize: chimeRow.isOption ? Style.font.caption : Style.font.body
+        font.bold: chimeRow.isCurrent
+        opacity: (chimeRow.row && chimeRow.isOption && chimeRow.row.path === "none") ? 0.65 : 1.0
+        elide: Text.ElideRight
+        anchors.left: chimeGlyph.right
+        anchors.leftMargin: Style.space(6)
+        anchors.right: chimeTrail.left
+        anchors.rightMargin: Style.space(6)
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      Row {
+        id: chimeTrail
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Style.space(6)
+
+        Text {
+          visible: !chimeRow.isOption
+          textFormat: Text.PlainText
+          text: chimeRow.row ? chimeRow.row.name : ""
+          color: Qt.darker(root.bar.foreground, 1.4)
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.caption
+          opacity: (chimeRow.row && chimeRow.row.muted) ? 0.55 : 0.9
+          elide: Text.ElideRight
+          width: Math.min(implicitWidth, Style.space(128))
+          horizontalAlignment: Text.AlignRight
+          anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Item {
+          id: playHit
+          visible: chimeRow.canPlay && (!chimeRow.isOption || chimeRow.hasCursor || chimeRow.isCurrent)
+          width: Style.space(18)
+          height: Style.space(18)
+          anchors.verticalCenter: parent.verticalCenter
+
+          Text {
+            textFormat: Text.PlainText
+            text: "󰐊"
+            color: root.bar.foreground
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.caption
+            opacity: playMouse.containsMouse ? 1.0 : 0.65
+            anchors.centerIn: parent
+          }
+
+          MouseArea {
+            id: playMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: function(mouse) {
+              mouse.accepted = true
+              if (chimeRow.isOption) root.previewSoundPath(chimeRow.row.path)
+              else root.previewEventSound(chimeRow.row.eventId)
+            }
+          }
+        }
+
+        Text {
+          visible: !chimeRow.isOption
+          textFormat: Text.PlainText
+          text: (chimeRow.row && chimeRow.row.expanded) ? "⌄" : "›"
+          color: Qt.darker(root.bar.foreground, 1.35)
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.body
+          width: Style.space(10)
+          horizontalAlignment: Text.AlignHCenter
+          anchors.verticalCenter: parent.verticalCenter
+        }
+
+        Text {
+          visible: chimeRow.isOption && chimeRow.isCurrent
+          textFormat: Text.PlainText
+          text: "✓"
+          color: root.bar.foreground
+          font.family: root.bar.fontFamily
+          font.pixelSize: Style.font.caption
+          font.bold: true
+          anchors.verticalCenter: parent.verticalCenter
+        }
+      }
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      z: -1
+      hoverEnabled: true
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      cursorShape: Qt.PointingHandCursor
+      onContainsMouseChanged: if (containsMouse) {
+        root.cursorActive = true
+        root.focusSection = "chime"
+        root.selectedIndex = chimeRow.rowIndex
+      }
+      onClicked: function(mouse) {
+        if (mouse.button === Qt.RightButton) {
+          if (chimeRow.isOption) root.previewSoundPath(chimeRow.row.path)
+          else root.previewEventSound(chimeRow.row.eventId)
+          return
+        }
+        if (chimeRow.isOption) root.selectSoundOption(chimeRow.row.eventId, chimeRow.row.path)
+        else root.toggleExpandSoundEvent(chimeRow.row.eventId)
+      }
+    }
+  }
 
   // Output device row — cursor target inside the "output" section. Mouse
   // hover updates the panel cursor at the root; visuals come entirely

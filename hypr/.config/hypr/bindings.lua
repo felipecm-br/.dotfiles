@@ -44,8 +44,9 @@ o.bind("SUPER + SHIFT + A", "Animation Switcher", "omarchy-launch-tui " .. home 
 o.bind("SUPER + CTRL + B", "Border Style Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/hypr-border")
 o.bind("SUPER + ALT + B", "Border Style Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/hypr-border")
 -- Super+Ctrl+S is Omarchy's Share menu and Super+Alt+S moves a window to the
--- scratchpad, so the sound switcher lives on the free Super+Ctrl+Shift+S.
-o.bind("SUPER + CTRL + SHIFT + S", "AI Sound Switcher", "omarchy-launch-tui " .. home .. "/.local/bin/ai-sound-switcher")
+-- scratchpad, so the AI sounds picker lives on Super+Ctrl+Shift+S (opens the
+-- Audio panel directly on the AI CHIME per-event sound rows).
+o.bind("SUPER + CTRL + SHIFT + S", "AI Notification Sounds", "omarchy-shell fecavmi.audio.sounds toggle")
 -- AI chime volume (own level, time-of-day schedule: ai-sound-volume status).
 -- Super+Ctrl+Alt + h/l or Left/Right rewrites the slot you are in.
 for _, key in ipairs({ "H", "LEFT" }) do

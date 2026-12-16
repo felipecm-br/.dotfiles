@@ -62,6 +62,9 @@ resolve_sound() {
     error|stalled)
       direct+=("$home/.local/share/sounds/ai/10-arcade-blip.wav")
       ;;
+    triage)
+      direct+=("$home/.local/share/sounds/ai/04-subtle-bell.wav")
+      ;;
     *)
       direct+=(
         "$home/.local/share/sounds/ai/01-crystal-chime.wav"
