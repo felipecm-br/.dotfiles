@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # hypr-look.sh — Self-contained backend for the fecavmi.hypr-look Quickshell panel.
 # Manages Hyprland active border gradients (style, speed, angle) and animation curves
-# with instant live preview, zero-flash Esc undo, and symlink-safe persistence.
+# with instant live preview via `hyprctl eval`, zero-flash Esc undo, and symlink-safe
+# persistence.
 #
 # Usage:
-#   hypr-look.sh status --json
+#   hypr-look.sh status
 #   hypr-look.sh preview-border <tpl_path> <speed> <angle>
 #   hypr-look.sh preview-anim   <anim_path> <speed>
 #   hypr-look.sh toggle-anims   <true|false>
-#   hypr-look.sh apply          <tpl_path|-> <anim_path|-> <speed> <angle> <enabled:true|false>
+#   hypr-look.sh apply          <tpl_path|-> <anim_path|-> <speed> <angle> <enabled:true|false|keep>
 #   hypr-look.sh restore
 set -eo pipefail
 
@@ -18,21 +19,46 @@ TPL_DEST="$HOME/.config/omarchy/themed/hyprland.lua.tpl"
 ANIM_DEST="$HOME/.config/hypr/animations.lua"
 LIVE_THEME_LUA="$HOME/.local/state/omarchy/current/theme/hyprland.lua"
 COLORS_FILE="$HOME/.local/state/omarchy/current/theme/colors.toml"
-TMP_PREVIEW="/tmp/hypr-look-preview-$USER.lua"
-TMP_BORDER="/tmp/hypr-look-border-$USER.lua"
-TMP_ANIM="/tmp/hypr-look-anim-$USER.lua"
-TMP_TOGGLE="/tmp/hypr-look-toggle-$USER.lua"
 
-clear_previews() {
-  rm -f "$TMP_PREVIEW" "$TMP_BORDER" "$TMP_ANIM" "$TMP_TOGGLE"
+# Clamp speed to Hyprland 0.57 Lua's valid range (0 = static, 1..100 = tenths of a second per loop).
+clamp_speed() {
+  local s="${1:-100}"
+  [[ "$s" =~ ^[0-9]+$ ]] || s=100
+  (( s > 100 )) && s=100
+  printf '%s' "$s"
 }
 
-sync_preview_and_reload() {
-  : > "$TMP_PREVIEW"
-  [[ -f "$TMP_ANIM" ]]   && printf 'dofile("%s")\n' "$TMP_ANIM"   >> "$TMP_PREVIEW"
-  [[ -f "$TMP_BORDER" ]] && printf 'dofile("%s")\n' "$TMP_BORDER" >> "$TMP_PREVIEW"
-  [[ -f "$TMP_TOGGLE" ]] && printf 'dofile("%s")\n' "$TMP_TOGGLE" >> "$TMP_PREVIEW"
-  hyprctl reload config-only >/dev/null 2>&1 || true
+clamp_angle() {
+  local a="${1:-45}"
+  [[ "$a" =~ ^[0-9]+$ ]] || a=45
+  printf '%s' "$(( a % 360 ))"
+}
+
+# Execute a Lua file live in Hyprland via dofile() (avoiding CLI flag parsing on leading
+# `--` comments and avoiding `hyprctl reload` which resets animations and fires Omarchy's
+# config.reloaded hooks).
+eval_lua_file() {
+  local lua_file="$1"
+  [[ -f "$lua_file" ]] || return 0
+  hyprctl eval "dofile(\"$lua_file\")" >/dev/null 2>&1 || true
+}
+
+# Hyprland's CAnimatedDecorationGradient stops its borderangle loop when disabled and
+# only restarts it on onWindowFocus() / onWindowMap(). Re-focusing the active window
+# restarts m_angleProgress in place without changing workspaces or reloading config.
+kick_borderangle_lua() {
+  printf '\nlocal _w = hl.get_active_window(); if _w then hl.dispatch(hl.dsp.focus({ window = _w })) end\n'
+}
+
+borderangle_lua() {
+  local speed="$1"
+  if (( speed == 0 )); then
+    printf '\nhl.animation({ leaf = "borderangle", enabled = false })\n'
+  else
+    printf '\nhl.curve("linear", { type = "bezier", points = { { 0, 0 }, { 1, 1 } } })\n'
+    printf 'hl.animation({ leaf = "borderangle", enabled = true, speed = %s, bezier = "linear", style = "loop" })\n' "$speed"
+    kick_borderangle_lua
+  fi
 }
 
 # Write content through symlinks without replacing the symlink itself (preserves Stow links).
@@ -102,7 +128,7 @@ patch_anim_lua() {
 import re, sys
 
 src_file, speed_s, enabled_s, out_file = sys.argv[1:5]
-speed = int(speed_s)
+speed = max(0, min(100, int(speed_s)))
 text = open(src_file, encoding="utf-8").read()
 
 if enabled_s in ("true", "false"):
@@ -115,13 +141,22 @@ if enabled_s in ("true", "false"):
 if speed == 0:
     ba_line = 'hl.animation({ leaf = "borderangle", enabled = false })'
 else:
-    ba_line = f'hl.animation({{ leaf = "borderangle", enabled = true, speed = {speed}, bezier = "liner", style = "loop" }})'
+    ba_line = f'hl.animation({{ leaf = "borderangle", enabled = true, speed = {speed}, bezier = "linear", style = "loop" }})'
+
+if speed > 0 and 'hl.curve("linear"' not in text:
+    if re.search(r'hl\.animation\(', text):
+        text = re.sub(
+            r'(hl\.animation\()',
+            'hl.curve("linear", { type = "bezier", points = { { 0, 0 }, { 1, 1 } } })\n\\1',
+            text,
+            count=1,
+        )
+    else:
+        text = text.rstrip() + '\nhl.curve("linear", { type = "bezier", points = { { 0, 0 }, { 1, 1 } } })\n'
 
 if re.search(r'hl\.animation\(\{\s*leaf\s*=\s*"borderangle"[^)]*\)', text):
     text = re.sub(r'hl\.animation\(\{\s*leaf\s*=\s*"borderangle"[^)]*\)', ba_line, text)
 else:
-    if 'hl.curve("liner"' not in text:
-        text = text.rstrip() + '\nhl.curve("liner", { type = "bezier", points = { { 1, 1 }, { 1, 1 } } })\n'
     text = text.rstrip() + f'\n{ba_line}\n'
 
 with open(out_file, "w", encoding="utf-8") as f:
@@ -166,7 +201,6 @@ def split_title(raw):
 
 def extract_colors(text):
     found = []
-    # Match {{ token_strip }} or {{ token }} inside active_border_color line
     for line in text.splitlines():
         if "active_border_color" in line and "=" in line:
             for tok in re.findall(r'\{\{\s*([A-Za-z0-9_]+)\s*\}\}', line):
@@ -187,7 +221,7 @@ if os.path.isfile(tpl_dest):
     tpl_txt = open(tpl_dest, encoding="utf-8").read()
     m = re.search(r'angle\s*=\s*(\d+)', tpl_txt)
     if m:
-        angle = int(m.group(1))
+        angle = int(m.group(1)) % 360
 
 # Detect active animation header, enabled flag, and borderangle speed
 active_anim_header = first_comment(anim_dest)
@@ -200,7 +234,7 @@ if os.path.isfile(anim_dest):
     else:
         m = re.search(r'leaf\s*=\s*"borderangle"[^)]*speed\s*=\s*(\d+)', anim_txt)
         if m:
-            speed = int(m.group(1))
+            speed = min(100, int(m.group(1)))
     m_en = re.search(r'animations\s*=\s*\{\s*enabled\s*=\s*(true|false)', anim_txt)
     if m_en:
         anim_enabled = m_en.group(1) == "true"
@@ -270,19 +304,18 @@ PY
 
 cmd_preview_border() {
   local tpl_path="${1:-}"
-  local speed="${2:-100}"
-  local angle="${3:-45}"
+  local speed
+  local angle
   [[ -f "$tpl_path" ]] || { echo "Border template not found: $tpl_path" >&2; exit 1; }
-  [[ "$speed" =~ ^[0-9]+$ ]] || speed=100
-  [[ "$angle" =~ ^[0-9]+$ ]] || angle=45
+  speed="$(clamp_speed "${2:-100}")"
+  angle="$(clamp_angle "${3:-45}")"
 
-  render_border_lua "$tpl_path" "$angle" "$TMP_BORDER"
-  if (( speed == 0 )); then
-    printf '\nhl.animation({ leaf = "borderangle", enabled = false })\n' >> "$TMP_BORDER"
-  else
-    printf '\nhl.curve("liner", { type = "bezier", points = { { 1, 1 }, { 1, 1 } } })\nhl.animation({ leaf = "borderangle", enabled = true, speed = %s, bezier = "liner", style = "loop" })\n' "$speed" >> "$TMP_BORDER"
-  fi
-  sync_preview_and_reload
+  local tmp_lua
+  tmp_lua=$(mktemp --suffix=.lua)
+  trap 'rm -f "$tmp_lua"' RETURN
+  render_border_lua "$tpl_path" "$angle" "$tmp_lua"
+  borderangle_lua "$speed" >> "$tmp_lua"
+  eval_lua_file "$tmp_lua"
 }
 
 cmd_apply_border() {
@@ -294,12 +327,18 @@ cmd_apply_border() {
 
 cmd_preview_anim() {
   local anim_path="${1:-}"
-  local speed="${2:-100}"
+  local speed
   [[ -f "$anim_path" ]] || { echo "Animation preset not found: $anim_path" >&2; exit 1; }
-  [[ "$speed" =~ ^[0-9]+$ ]] || speed=100
+  speed="$(clamp_speed "${2:-100}")"
 
-  patch_anim_lua "$anim_path" "$speed" "true" "$TMP_ANIM"
-  sync_preview_and_reload
+  local tmp_lua
+  tmp_lua=$(mktemp --suffix=.lua)
+  trap 'rm -f "$tmp_lua"' RETURN
+  patch_anim_lua "$anim_path" "$speed" "true" "$tmp_lua"
+  if (( speed > 0 )); then
+    kick_borderangle_lua >> "$tmp_lua"
+  fi
+  eval_lua_file "$tmp_lua"
 }
 
 cmd_apply_anim() {
@@ -312,18 +351,21 @@ cmd_apply_anim() {
 cmd_toggle_anims() {
   local enabled="${1:-true}"
   [[ "$enabled" == "true" || "$enabled" == "false" ]] || exit 1
-  printf 'hl.config({ animations = { enabled = %s } })\n' "$enabled" > "$TMP_TOGGLE"
-  sync_preview_and_reload
+  if [[ "$enabled" == "true" ]]; then
+    hyprctl eval 'hl.config({ animations = { enabled = true } }); local _w = hl.get_active_window(); if _w then hl.dispatch(hl.dsp.focus({ window = _w })) end' >/dev/null 2>&1 || true
+  else
+    hyprctl eval 'hl.config({ animations = { enabled = false } })' >/dev/null 2>&1 || true
+  fi
 }
 
 cmd_apply() {
   local tpl_path="${1:--}"
   local anim_path="${2:--}"
-  local speed="${3:-100}"
-  local angle="${4:-45}"
+  local speed
+  local angle
   local enabled="${5:-keep}"
-  [[ "$speed" =~ ^[0-9]+$ ]] || speed=100
-  [[ "$angle" =~ ^[0-9]+$ ]] || angle=45
+  speed="$(clamp_speed "${3:-100}")"
+  angle="$(clamp_angle "${4:-45}")"
 
   if [[ "$tpl_path" != "-" && -f "$tpl_path" ]]; then
     local tmp_tpl
@@ -346,13 +388,22 @@ cmd_apply() {
     rm -f "$tmp_anim"
   fi
 
-  clear_previews
-  hyprctl reload config-only >/dev/null 2>&1 || true
+  cmd_restore
 }
 
 cmd_restore() {
-  clear_previews
-  hyprctl reload config-only >/dev/null 2>&1 || true
+  local tmp_lua
+  tmp_lua=$(mktemp --suffix=.lua)
+  trap 'rm -f "$tmp_lua"' RETURN
+  : > "$tmp_lua"
+  [[ -f "$LIVE_THEME_LUA" ]] && { cat "$LIVE_THEME_LUA" >> "$tmp_lua"; printf '\n' >> "$tmp_lua"; }
+  if [[ -f "$ANIM_DEST" ]]; then
+    cat "$ANIM_DEST" >> "$tmp_lua"
+    if ! grep -Eq 'leaf[[:space:]]*=[[:space:]]*"borderangle"[^)]*enabled[[:space:]]*=[[:space:]]*false' "$ANIM_DEST"; then
+      kick_borderangle_lua >> "$tmp_lua"
+    fi
+  fi
+  eval_lua_file "$tmp_lua"
 }
 
 case "${1:-status}" in
@@ -365,7 +416,7 @@ case "${1:-status}" in
   apply)          shift; cmd_apply "$@" ;;
   restore)        cmd_restore ;;
   *)
-    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

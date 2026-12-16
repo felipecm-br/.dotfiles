@@ -37,8 +37,3 @@ require("hypr.glassy")
 
 -- Machine-local override (untracked in dotfiles git repository)
 require("default.hypr.require_optional").module("hypr.local")
-
--- Ephemeral live preview override written only while fecavmi.hypr-look is open
-local _look_preview = "/tmp/hypr-look-preview-" .. (os.getenv("USER") or "") .. ".lua"
-local _lp = io.open(_look_preview, "r")
-if _lp then _lp:close(); dofile(_look_preview) end

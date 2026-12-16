@@ -38,9 +38,9 @@ Item {
   property int savedBorderIdx: 0
   property int savedAnimIdx: 0
 
-  // Discrete speed stops matching Hyprland borderangle speeds (0 = static).
-  readonly property var speedSteps: [0, 200, 100, 50, 25, 10]
-  property int speedIdx: 2          // 100 (Smooth 10s)
+  // Discrete speed stops within Hyprland 0.57 Lua's legal 0..100 range (0 = static).
+  readonly property var speedSteps: [0, 100, 60, 35, 18, 8]
+  property int speedIdx: 1          // 100 (Zen 10s)
   property int angleDeg: 45         // 0..315 in 45-deg steps
   property bool animationsEnabled: true
 
@@ -55,16 +55,16 @@ Item {
 
   function speedLabel(sp) {
     if (sp === 0) return "Static"
-    if (sp === 200) return "Zen · 20s"
-    if (sp === 100) return "Smooth · 10s"
-    if (sp === 50) return "Dynamic · 5s"
-    if (sp === 25) return "Fast · 2.5s"
-    if (sp === 10) return "Turbo · 1s"
+    if (sp === 100) return "Zen · 10s"
+    if (sp === 60) return "Smooth · 6s"
+    if (sp === 35) return "Dynamic · 3.5s"
+    if (sp === 18) return "Fast · 1.8s"
+    if (sp === 8) return "Turbo · 0.8s"
     return String(sp)
   }
 
   function speedToIndex(sp) {
-    var best = 2
+    var best = 1
     var bestDist = 999999
     for (var i = 0; i < speedSteps.length; i++) {
       var d = Math.abs(speedSteps[i] - sp)
@@ -217,19 +217,33 @@ Item {
     }
   }
 
+  function runPreviewBorder() {
+    if (!root.currentBorder) return
+    previewBorderProc.command = [
+      root.helperScript, "preview-border",
+      String(root.currentBorder.path),
+      String(root.currentSpeed),
+      String(root.angleDeg)
+    ]
+    previewBorderProc.running = true
+  }
+
+  function runPreviewAnim() {
+    if (!root.currentAnim) return
+    previewAnimProc.command = [
+      root.helperScript, "preview-anim",
+      String(root.currentAnim.path),
+      String(root.currentSpeed)
+    ]
+    previewAnimProc.running = true
+  }
+
   Process {
     id: previewBorderProc
-    property string tplPath: ""
-    property string speedArg: "100"
-    property string angleArg: "45"
-    command: [root.helperScript, "preview-border", tplPath, speedArg, angleArg]
     onExited: {
       if (root.pendingPreviewBorder && root.currentBorder) {
         root.pendingPreviewBorder = false
-        previewBorderProc.tplPath = String(root.currentBorder.path)
-        previewBorderProc.speedArg = String(root.currentSpeed)
-        previewBorderProc.angleArg = String(root.angleDeg)
-        previewBorderProc.running = true
+        root.runPreviewBorder()
       }
     }
   }
@@ -243,24 +257,16 @@ Item {
         root.pendingPreviewBorder = true
         return
       }
-      previewBorderProc.tplPath = String(root.currentBorder.path)
-      previewBorderProc.speedArg = String(root.currentSpeed)
-      previewBorderProc.angleArg = String(root.angleDeg)
-      previewBorderProc.running = true
+      root.runPreviewBorder()
     }
   }
 
   Process {
     id: previewAnimProc
-    property string animPath: ""
-    property string speedArg: "100"
-    command: [root.helperScript, "preview-anim", animPath, speedArg]
     onExited: {
       if (root.pendingPreviewAnim && root.currentAnim) {
         root.pendingPreviewAnim = false
-        previewAnimProc.animPath = String(root.currentAnim.path)
-        previewAnimProc.speedArg = String(root.currentSpeed)
-        previewAnimProc.running = true
+        root.runPreviewAnim()
       }
     }
   }
@@ -274,9 +280,7 @@ Item {
         root.pendingPreviewAnim = true
         return
       }
-      previewAnimProc.animPath = String(root.currentAnim.path)
-      previewAnimProc.speedArg = String(root.currentSpeed)
-      previewAnimProc.running = true
+      root.runPreviewAnim()
     }
   }
 
@@ -672,18 +676,18 @@ Item {
               PanelSlider {
                 width: parent.width
                 minimum: 0
-                maximum: 315
-                step: 45
+                maximum: 7
+                step: 1
                 integer: true
                 tickCount: 8
                 enabled: !root.currentBorder || root.currentBorder.hasAngle
-                value: root.angleDeg
+                value: Math.round(root.angleDeg / 45) % 8
                 trackColor: root.selectedFill
                 fillColor: Commons.Color.accent
                 knobColor: root.fg
                 tickColor: root.bg
                 onMoved: function(v) {
-                  var deg = Math.round(v / 45) * 45
+                  var deg = (Math.round(v) % 8) * 45
                   if (deg !== root.angleDeg) {
                     root.angleDeg = deg
                     root.schedulePreviewBorder()
