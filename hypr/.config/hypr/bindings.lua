@@ -40,9 +40,12 @@ o.bind("SUPER + SHIFT + SLASH", "Keybindings", "omarchy-menu-keybindings")
 
 
 -- Web Applications & Utilities
+-- Unbind Omarchy's default ChatGPT webapp so Super+Shift+A opens Animations cleanly.
+hl.unbind("SUPER + SHIFT + A")
 o.bind("SUPER + SHIFT + A", "Animation Switcher", "omarchy-shell shell toggle fecavmi.hypr-look '{\"tab\":\"animations\"}'")
-o.bind("SUPER + CTRL + B", "Border Style Switcher", "omarchy-shell shell toggle fecavmi.hypr-look '{\"tab\":\"borders\"}'")
-o.bind("SUPER + ALT + B", "Border Style Switcher", "omarchy-shell shell toggle fecavmi.hypr-look '{\"tab\":\"borders\"}'")
+-- Super+Ctrl+B is Omarchy's Bluetooth panel, so Border Style Switcher uses the
+-- free Super+Ctrl+Shift+B (same no-Alt chord family as Super+Ctrl+Shift+S).
+o.bind("SUPER + CTRL + SHIFT + B", "Border Style Switcher", "omarchy-shell shell toggle fecavmi.hypr-look '{\"tab\":\"borders\"}'")
 -- Super+Ctrl+S is Omarchy's Share menu and Super+Alt+S moves a window to the
 -- scratchpad, so the AI sounds picker lives on Super+Ctrl+Shift+S (opens the
 -- Audio panel directly on the AI CHIME per-event sound rows).

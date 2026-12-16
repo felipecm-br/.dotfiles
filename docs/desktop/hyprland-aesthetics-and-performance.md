@@ -120,7 +120,7 @@ The MacBook Pro with the M1 Pro SoC features unique architectural characteristic
 
 ### Profile 1: "Max Dev / Ergonomics & Battery" (*Recommended Daily Driver*)
 * **Style**: **Tokyo Night Solar Dawn (Current Setup)** or **OLED Zen**.
-* **Why**: Delivers crisp aesthetics, high-contrast readability in Neovim/Ghostty, animated borders (switched live via the `fecavmi.hypr-look` panel on `Super + Ctrl + B` / `Super + Shift + A`), and **100% native stability with negligible battery drain**.
+* **Why**: Delivers crisp aesthetics, high-contrast readability in Neovim/Ghostty, animated borders (switched live via the `fecavmi.hypr-look` panel on `Super + Ctrl + Shift + B` / `Super + Shift + A`), and **100% native stability with negligible battery drain**.
 
 ### Profile 2: "Showcase / Night Eyecandy" (*AC Power*)
 * **Style**: **Liquid Glass (`hyprglass`)** or **Cyberpunk Glow**.

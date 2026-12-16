@@ -691,7 +691,7 @@ ai-jail bash -c 'curl -s -m4 http://127.0.0.1:49374/healthz'
 # AI chime volume for the current time slot (up, down, set N, status, edit, reset); schedule: ~/.config/omarchy/sounds/ai-volume.schedule
 ai-sound-volume {{status|up|down|get|edit|reset}}
 
-# Live Hyprland border gradient, rotation speed, and angle panel (Super+Ctrl+B)
+# Live Hyprland border gradient, rotation speed, and angle panel (Super+Ctrl+Shift+B)
 omarchy-shell shell toggle fecavmi.hypr-look '{"tab":"borders"}'
 
 # Live Hyprland window animation curve panel (Super+Shift+A)
