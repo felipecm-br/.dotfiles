@@ -1,5 +1,5 @@
--- Solar Dawn (Accent + Yellow)
-local active_border_color = { colors = { "rgba({{ accent_strip }}ee)", "rgba({{ yellow_strip }}ee)" }, angle = 45 }
+-- Minimal Contrast (Accent + Muted)
+local active_border_color = { colors = { "rgba({{ accent_strip }}ee)", "rgba({{ muted_strip }}88)" }, angle = 45 }
 local inactive_border_color = "rgba(595959aa)"
 
 hl.config({
