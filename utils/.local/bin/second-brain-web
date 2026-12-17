@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# utils/.local/bin/second-brain-web — local Quartz v5 web reader for ~/dev/github/second-brain
+# Usage: second-brain-web [open|serve|build|status|restart|stop]
+set -euo pipefail
+
+VAULT_DIR="${SECOND_BRAIN_DIR:-$HOME/dev/github/second-brain}"
+QUARTZ_DIR="${QUARTZ_DIR:-$HOME/.local/share/quartz}"
+PORT="${SECOND_BRAIN_WEB_PORT:-49380}"
+URL="http://127.0.0.1:${PORT}"
+UNIT="second-brain-web.service"
+
+ensure_runtime() {
+  if [[ ! -f "$QUARTZ_DIR/quartz/bootstrap-cli.mjs" || ! -d "$QUARTZ_DIR/node_modules" ]]; then
+    echo "second-brain-web: Quartz not installed at $QUARTZ_DIR (run .shell/install/packages/quartz.zsh)" >&2
+    exit 1
+  fi
+  if [[ ! -d "$VAULT_DIR" ]]; then
+    echo "second-brain-web: vault not found at $VAULT_DIR" >&2
+    exit 1
+  fi
+}
+
+sync_vault() {
+  ensure_runtime
+  rm -rf "$QUARTZ_DIR/content"
+  mkdir -p "$QUARTZ_DIR/content"
+
+  if [[ -f "$VAULT_DIR/Home.md" ]]; then
+    ln -s "$VAULT_DIR/Home.md" "$QUARTZ_DIR/content/index.md"
+  elif [[ -f "$VAULT_DIR/README.md" ]]; then
+    ln -s "$VAULT_DIR/README.md" "$QUARTZ_DIR/content/index.md"
+  fi
+
+  for f in Dashboard.base README.md; do
+    [[ -f "$VAULT_DIR/$f" ]] && ln -s "$VAULT_DIR/$f" "$QUARTZ_DIR/content/$f"
+  done
+
+  for d in 00-Inbox 10-Projects 20-Areas 30-Resources 40-Zettelkasten 50-Daily 90-Archive Attachments; do
+    [[ -e "$VAULT_DIR/$d" ]] && ln -s "$VAULT_DIR/$d" "$QUARTZ_DIR/content/$d"
+  done
+
+  if [[ ! -f "$QUARTZ_DIR/quartz.config.yaml" ]]; then
+    cp "$QUARTZ_DIR/quartz.config.default.yaml" "$QUARTZ_DIR/quartz.config.yaml"
+  fi
+
+  python3 - "$QUARTZ_DIR/quartz.config.yaml" "$PORT" <<'PY'
+import sys, yaml
+
+path, port = sys.argv[1], sys.argv[2]
+with open(path, encoding="utf-8") as f:
+    cfg = yaml.safe_load(f)
+
+c = cfg.setdefault("configuration", {})
+c["pageTitle"] = "Second Brain"
+c["locale"] = "pt-BR"
+c["analytics"] = None
+c["baseUrl"] = f"localhost:{port}"
+c["ignorePatterns"] = [
+    "private",
+    "Templates",
+    "templates",
+    ".obsidian",
+    ".agents",
+    ".claude",
+    "CLAUDE.md",
+    "AGENTS.md",
+]
+
+for p in cfg.get("plugins", []):
+    if p.get("source") == "@quartz-community/og-image":
+        p["enabled"] = False
+    elif p.get("source") == "@quartz-community/bases-page":
+        p["enabled"] = True
+
+with open(path, "w", encoding="utf-8") as f:
+    yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=True)
+PY
+}
+
+cmd="${1:-open}"
+case "$cmd" in
+  serve)
+    sync_vault
+    cd "$QUARTZ_DIR"
+    exec npx quartz build --serve --port "$PORT"
+    ;;
+  build)
+    sync_vault
+    cd "$QUARTZ_DIR"
+    exec npx quartz build
+    ;;
+  open)
+    if command -v systemctl &>/dev/null; then
+      if ! systemctl --user is-active --quiet "$UNIT" 2>/dev/null; then
+        systemctl --user start "$UNIT" 2>/dev/null || true
+      fi
+      for _ in $(seq 1 30); do
+        curl -fsS -o /dev/null "$URL" 2>/dev/null && break
+        sleep 0.25
+      done
+    fi
+    if command -v omarchy-launch-webapp &>/dev/null; then
+      exec omarchy-launch-webapp "$URL"
+    elif command -v xdg-open &>/dev/null; then
+      exec xdg-open "$URL"
+    else
+      echo "$URL"
+    fi
+    ;;
+  status)
+    echo "URL: $URL"
+    echo "Vault: $VAULT_DIR"
+    echo "Quartz: $QUARTZ_DIR"
+    systemctl --user status "$UNIT" --no-pager 2>&1 || true
+    ;;
+  restart|stop)
+    systemctl --user "$cmd" "$UNIT"
+    ;;
+  *)
+    echo "Usage: second-brain-web [open|serve|build|status|restart|stop]" >&2
+    exit 2
+    ;;
+esac

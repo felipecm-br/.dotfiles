@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Name=Second Brain
+GenericName=Second Brain Web Reader
+Comment=Local Quartz v5 reader for the Second Brain Obsidian vault
+Exec=uwsm-app -- second-brain-web open
+Icon=obsidian
+Terminal=false
+Type=Application
+Categories=Office;Utility;
+Keywords=Notes;Second Brain;Obsidian;Quartz;Wiki;
+StartupNotify=false

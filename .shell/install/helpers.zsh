@@ -62,6 +62,7 @@ pkg_is_installed() {
     aws-cli-v2) command -v aws &>/dev/null && return 0 ;;
     obs-studio) command -v obs &>/dev/null && return 0 ;;
     waymaker) command -v wm &>/dev/null && return 0 ;;
+    quartz) [[ -f "${QUARTZ_DIR:-$HOME/.local/share/quartz}/quartz/bootstrap-cli.mjs" && -d "${QUARTZ_DIR:-$HOME/.local/share/quartz}/node_modules" ]] && return 0 ;;
   esac
 
   # If the binary exists in PATH, consider it installed

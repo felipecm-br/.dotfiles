@@ -1,0 +1,15 @@
+[Unit]
+Description=Second Brain Web — local Quartz v5 reader for ~/dev/github/second-brain
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/second-brain-web serve
+Restart=on-failure
+RestartSec=5s
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=second-brain-web
+
+[Install]
+WantedBy=default.target

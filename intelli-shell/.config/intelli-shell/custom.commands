@@ -978,3 +978,15 @@ key-coach snooze {{minutes}}
 
 # Shortcut Coach: send a sample desktop toast to test notifications
 key-coach test
+
+# Second Brain Web (Quartz v5): open local web reader in Omarchy webapp window
+second-brain-web
+
+# Second Brain Web: inspect systemd user service status and local URL
+second-brain-web status
+
+# Second Brain Web: rebuild static site without starting server
+second-brain-web build
+
+# Second Brain Web: restart or stop the background Quartz v5 service
+second-brain-web restart

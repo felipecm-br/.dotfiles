@@ -84,7 +84,8 @@ install_packages \
     ai-quota \
     cockpit-shutdown-save \
     waymux \
-    agent-browser
+    agent-browser \
+    quartz
 
 install_plugins \
     zsh-plugins \
