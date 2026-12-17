@@ -111,8 +111,7 @@ The file transfer operations introduced in Frecency 2.0 (`ptl`, `pt`, `ptg`, `mt
 
 ### Pillar 4: Dedicated Standard Number Navigation
 Instead of `Ctrl + 1..9` (which strains the hand when reaching from corner Ctrl), the Universal Profile offers:
-- **`Prefix` then `1..9`**: Traditional zero-strain sequence.
-- **In-situ Hints (`Prefix + f`)**: Vimium-style Home Row hints (`a, s, d, f, j, k, l, ;, g, h`), allowing single-letter jumps to tabs without reaching for the number row.
+- **`Prefix` then `0..9`**: Traditional zero-strain sequence (alongside direct `Ctrl + \`` / `Ctrl + 1..9` in the Biomechanical Profile).
 
 ---
 
@@ -131,7 +130,6 @@ In both profiles, the interface conforms strictly to the **Golden Ratio ($\phi \
 │ 󰊢  Ctrl + Shift+G AWT Autonomous Worktree Popup    │ • e / o: Open in Neovim     │
 │ 󰊢  Ctrl + G     Lazygitrs Floating Cockpit         │ • y: Copy key to clipboard  │
 │ 󰙀  Ctrl + Shift+T Reopen Closed Window/Tab         │ • q / Esc: Close modal      │
-│ 󰌌  Prefix + f   Vimium Window Hints (1-touch)      │                             │
 │ 󰌌  Ctrl + 1..9  Direct Window Jump (Zero-Prefix)   │ ── Ergonomic Profile ────── │
 │ 󰌌  Prefix + ?   Keybindings & Workflow HUD         │ [󰌌 Biomechanical]  [󰘳 Univ] │
 ╰── Enter Run │ Tab Filter │ y Copy │ J/K Scroll │ Esc Exit ─────────────────╯
@@ -255,7 +253,7 @@ set -g @ergonomic_profile "universal"
 | **Lazygitrs Popup** | `Ctrl + G` (Root zero-prefix) | `Prefix + g` (Sequential) or `Ctrl + G` | Prevents corner Ctrl ulnar strain | $130\text{ ms}$ vs $240\text{ ms}$ |
 | **AWT Worktree Popup** | `Ctrl + Shift + G` (Root zero-prefix) | `Prefix + G` (Sequential) | Replaces 3-finger chord with sequence | $140\text{ ms}$ vs $260\text{ ms}$ |
 | **Tab Reopen Stack** | `Ctrl + Shift + T` | `Prefix + T` or `Prefix + u` | Mnemonic alignment with Undo / Task | $140\text{ ms}$ vs $240\text{ ms}$ |
-| **Direct Window Jump** | `Ctrl + 1..9` (Direct root) | `Prefix + 1..9` or `Prefix + f` (Vimium Hints) | Eliminates corner Ctrl reach | $130\text{ ms}$ vs $240\text{ ms}$ |
+| **Direct Window Jump** | `Ctrl + \`` / `Ctrl + 1..9` (Direct root) | `Prefix + 0..9` | Eliminates corner Ctrl reach | $130\text{ ms}$ vs $240\text{ ms}$ |
 | **TUI Navigation (Up/Down)** | `Ctrl + J/K` or `j / k` | `j / k` (Nav mode) or `Ctrl + n/p` (Filter) | Standard Vim motions without pinky hold | $120\text{ ms}$ |
 | **TUI Chrome Open** | `Ctrl + B` (Filter) / `b` (Nav) | `b` or `w` (Nav mode) | Single Home Row key tap | $120\text{ ms}$ |
 | **TUI Neovim Open** | `Ctrl + E` (Filter) / `e` (Nav) | `e` or `o` (Nav mode) | Single Home Row key tap | $120\text{ ms}$ |

@@ -94,7 +94,7 @@ grep -q "1× Cockpit → Enter on an agent waiting for you: Prefix + j" <<<"$out
 grep -q "1× Cockpit → g on the window you came from: Ctrl + G" <<<"$out" || { echo "FAIL: no Ctrl + G tip:\n$out" >&2; exit 1; }
 grep -q "tmux and plugin defaults never pressed" <<<"$out" || { echo "FAIL: unused defaults not counted:\n$out" >&2; exit 1; }
 grep -q "Mouse: 3 clicks, 2 of them to change pane or window" <<<"$out" || { echo "FAIL: no click summary:\n$out" >&2; exit 1; }
-grep -q "1× Click on a window tab: Prefix + f" <<<"$out" || { echo "FAIL: no tab-click tip:\n$out" >&2; exit 1; }
+grep -q '1× Click on a window tab: Ctrl + ` or Ctrl + 1..9' <<<"$out" || { echo "FAIL: no tab-click tip:\n$out" >&2; exit 1; }
 grep -q "1× Click to focus another pane: Ctrl + h/j/k/l" <<<"$out" || { echo "FAIL: no pane-click tip:\n$out" >&2; exit 1; }
 echo "PASS: Report counts usage, lists unused bindings and suggests faster paths"
 
@@ -118,7 +118,7 @@ echo "PASS: Coach anchors at EOF on first run without historical flood"
 printf '%s\ttmux\troot:MouseDown1Status\twindow\ts:0\t\n' "$now" >> "$XDG_STATE_HOME/flow/keys.tsv"
 python3 "$KT" coach check
 grep -q "Shortcut Coach · Window Tab" "$NOTIFS" || { echo "FAIL: tab-click nudge missing: $(cat "$NOTIFS" 2>/dev/null)" >&2; exit 1; }
-grep -q "Prefix + f" "$NOTIFS" || { echo "FAIL: tab-click tip missing Prefix + f" >&2; exit 1; }
+grep -q 'Ctrl + ` or Ctrl + 1..9' "$NOTIFS" || { echo "FAIL: tab-click tip missing Ctrl + \` or Ctrl + 1..9" >&2; exit 1; }
 count_before=$(wc -l < "$NOTIFS")
 printf '%s\ttmux\troot:MouseDown1Status\twindow\ts:1\t\n' "$now" >> "$XDG_STATE_HOME/flow/keys.tsv"
 python3 "$KT" coach check

@@ -11,6 +11,10 @@ The commit hashes link each entry to the full change (`git show <hash>`). Weeks 
 
 ## Unreleased
 
+### Tmux & AI workflow
+- Replaced `Ctrl + Shift + 0..9` (`move-window-to.sh`) with native status-bar tab drag reordering (`MouseDrag1Status swap-window -d -t=`), and fixed Cockpit filter-mode key hijacking where printable keys (`o`, `O`, `a`, `A`, `?`, `,`) and `backspace` were bound in `[binds]` instead of `[ui.nav.binds]` only. (`tmux`, `waymaker`) `portable`
+- Removed the unused `Prefix + f` (`window_hints`) tmux keytable and status-bar hint overlay, simplifying `tmux.conf` and updating `key-telemetry` / `key-coach` and the keybindings HUD (`Prefix + ?`) to recommend direct `Ctrl + \`` / `Ctrl + 1..9` window jumps. (`tmux`) `portable`
+
 ### Shell & git
 - `git clone`, `gh repo clone` (Zsh wrappers), and `awt clone` / `awtc` now register the cloned repository working tree in Waymaker frecency (`wm add`, skipping `/tmp` and `--bare` clones) so newly cloned repos appear immediately in the session picker. (`zsh`, `awt`) `needs: wm`
 

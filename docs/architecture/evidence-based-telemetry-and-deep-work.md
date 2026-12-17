@@ -140,8 +140,8 @@ Which shortcuts you use, which you never press, and where a shorter path existed
    - `g` in the Cockpit on the window it was opened from → `Ctrl + G`
    - `s` in the Cockpit to reach sessions → `Prefix + s`
    - Cockpit opened and closed with `Esc` only (3+ times) → status bar icons and `Prefix + j`
-   - the same tmux key 3+ times within 3 s (resize, pane moves, and popups/pickers excluded) → `Prefix + f` or the window number
-   - a click on a window tab → `Prefix + f` or `Prefix + <number>`
+   - the same tmux key 3+ times within 3 s (resize, pane moves, and popups/pickers excluded) → `Ctrl + \`` or `Ctrl + 1..9`
+   - a click on a window tab → `Ctrl + \`` or `Ctrl + 1..9` (or `Prefix + <number>`)
    - a click that focuses another pane → `Ctrl + h/j/k/l`
    - `cd <path>` in shell history (atuin, 5+ times) → `j <query>` or `Tab` on an empty prompt
    - `ai-quota` in shell history (atuin, 3+ times) → `Prefix + u` (`ai-quota-popup.sh`)
@@ -155,6 +155,6 @@ To reinforce $H=0$ habits in the moment rather than waiting for a weekly report,
 
 - **Zero hot-path latency:** tmux and Cockpit binds still call only `waymux keylog` (`~1 ms` in the background); `inotify` triggers `key-coach check` out of band and seeks directly to its saved byte offset (`$XDG_STATE_HOME/flow/coach.json`, `0600`), anchoring at EOF on first run so historical events never flood notifications.
 - **Anti-fatigue delivery:** nudges are sent via `notify-send -u low -t 5000 -h string:x-canonical-private-synchronous:key-coach` (replacing any prior toast instead of stacking, falling back to `tmux display-message` in headless SSH sessions), gated by a **180 s per-rule cooldown** (`KEY_COACH_COOLDOWN`) and a **20 s global gap** (`KEY_COACH_MIN_GAP`).
-- **Covered habits:** status-bar tab clicks (`Prefix + f` / `Ctrl + 1..9`), cross-pane clicks (`Ctrl + h/j/k/l`), Cockpit `Enter` on waiting agents (`Prefix + j`), Cockpit `g` on the origin window (`Ctrl + G`), Cockpit `s` (`Prefix + s`), 3× Cockpit → `Esc` glances, 3× rapid non-repeat tmux stepping, and typed shell commands (`cd <path>`, `ai-quota`, `ai-launch`, `lazygitrs`, `waymux checkpoint`, `ai-failover`, `ai-prompt`).
+- **Covered habits:** status-bar tab clicks (`Ctrl + \`` / `Ctrl + 1..9`), cross-pane clicks (`Ctrl + h/j/k/l`), Cockpit `Enter` on waiting agents (`Prefix + j`), Cockpit `g` on the origin window (`Ctrl + G`), Cockpit `s` (`Prefix + s`), 3× Cockpit → `Esc` glances, 3× rapid non-repeat tmux stepping, and typed shell commands (`cd <path>`, `ai-quota`, `ai-launch`, `lazygitrs`, `waymux checkpoint`, `ai-failover`, `ai-prompt`).
 - **Controls:** `key-coach status`, `key-coach on`, `key-coach off`, `key-coach snooze [minutes]`, `key-coach test` (or `KEY_COACH=0` per shell).
 

@@ -158,11 +158,10 @@ EOF
 
   tmux-move-win)
     cat <<'EOF'
-### 󱂩 Move Window Slot (`Ctrl + Shift + 0 .. 9`)
-Reorder windows instantly by shifting the current window to target index.
+### 󱂩 Reorder Window Tabs (`Mouse Drag Tab`)
+Click and drag any window tab left or right on the tmux status bar to swap its position live (`MouseDrag1Status swap-window -d -t=`).
 
-- **Ergonomics**: Hold `Ctrl + Shift` and tap the target number (`0` to `9`).
-- Automatically shifts intervening windows without overwriting existing tabs.
+- **Ergonomics**: Keeps the dragged window active (`-d`) and does not trigger `key-coach` mouse-click nudges.
 EOF
     ;;
 
@@ -176,16 +175,6 @@ Autonomous Git worktree popup for isolated branch sandboxes and AI subagents.
   - Provision isolated worktree sandboxes in milliseconds.
   - Checkout GitHub PRs and rebase linear history without touching primary worktree.
   - Safe sandboxing for background AI agents (`awt run`).
-EOF
-    ;;
-
-  tmux-hints)
-    cat <<'EOF'
-### 󰌌 Vimium Window Hints (1-touch Jump)
-Overlays in-situ Home Row hints (`a, s, d, f, j, k, l, ;, g, h`) directly on window tabs.
-
-- **Ergonomics**: Reaction latency $T_R = 0\text{ ms}$.
-- **Usage**: Press `Prefix + f` then tap the single letter shown on the tab to jump instantly without typing numbers.
 EOF
     ;;
 

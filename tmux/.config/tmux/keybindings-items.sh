@@ -19,10 +19,9 @@ emit_tmux() {
 󰍉  Prefix + /	Workspace Ripgrep Live Search	tmux	tmux-grep	~/.config/tmux/grep-picker.sh
 󰓩  Prefix + s	Session Workspace / Task Picker	tmux	tmux-sesh	~/.config/tmux/session-picker.sh
 󱂬  Prefix + Space / C-Space	AI Fleet Cockpit & Window Manager	tmux	tmux-cockpit	~/.config/tmux/cockpit-picker.sh
-󰌌  Prefix + f	Vimium Window Hints (1-touch Jump)	tmux	tmux-hints	tmux switch-client -T window_hints
 󰌌  Ctrl + `	Direct Jump to Window 0 (Zero-Prefix)	tmux	tmux-select-0	tmux select-window -t 0
 󰌌  Ctrl + 1 .. 9	Direct Jump to Window 1 .. 9 (Zero-Prefix)	tmux	tmux-select-win	tmux select-window -t 1
-󱂩  Ctrl + Shift + 0 .. 9	Move Window to Target Slot (Shift Reorder)	tmux	tmux-move-win	~/.config/tmux/move-window-to.sh 1
+󱂩  Mouse Drag Tab	Reorder Window Tabs on Status Bar	tmux	tmux-move-win	tmux display-message "Drag any tab on the status bar to reorder"
 󰊢  Ctrl + Shift + G	AWT Autonomous Worktree Popup	tmux	tmux-awt	~/.config/tmux/awt-popup.sh
 󰚩  Prefix + a / Ctrl + Shift + A	AI Agent Launcher (CLI × Model + Quota)	tmux	tmux-ai-launch	~/.config/tmux/ai-launch-popup.sh
 󰑓  Prefix + A	AI Model / Effort Hot-Swap (In-Place)	tmux	tmux-ai-switch	~/.config/tmux/ai-switch-popup.sh

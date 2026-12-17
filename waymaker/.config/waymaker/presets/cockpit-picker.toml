@@ -177,21 +177,13 @@ Start    = [
 "shift-tab"     = ["Print(__SWITCH_AWT__{=})", "Quit"]
 "backtab"       = ["Print(__SWITCH_AWT__{=})", "Quit"]
 "shift-backtab" = ["Print(__SWITCH_AWT__{=})", "Quit"]
-"backspace"     = ["Print(__JUMP_LAST_AGENT__)", "Quit"]
 "ctrl-h"        = ["Print(__JUMP_LAST_AGENT__)", "Quit"]
-"a"             = "@reloadnext"
-"A"             = "@reloadprev"
 "ctrl-a"        = "@reloadnext"
-"o"             = ["Print(__OPEN_PR__{=})", "Quit"]
-"O"             = ["Print(__OPEN_PR_CHECKS__{=})", "Quit"]
 "ctrl-s"        = ["Print(__SWITCH_SESSION__)", "Quit"]
 "ctrl-g"        = ["Print(__LAZYGIT__{=})", "Quit"]
 "ctrl-p"        = ["Print(__PATCH_MODE__{=})", "Quit"]
 "ctrl-t"        = ["Print(__CREATE_WINDOW__{=})", "Quit"]
 "ctrl-d"        = ["ExecuteAsync(printf '%s\n' '{=}' | $HOME/.config/tmux/window-picker-delete.sh; sleep 0.05)", "Reload($HOME/.config/tmux/cockpit-picker-items.sh)"]
 "ctrl-r"        = "Reload($HOME/.config/tmux/cockpit-picker-items.sh)"
-"?"             = "SwitchPreview(1)"
-"shift-?"       = "SwitchPreview(1)"
 "F1"            = "SwitchPreview(1)"
-","             = []
 "@reload"       = "Reload($HOME/.config/tmux/cockpit-picker-items.sh)"

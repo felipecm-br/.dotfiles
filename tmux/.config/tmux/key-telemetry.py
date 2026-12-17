@@ -337,14 +337,14 @@ def suggestions(presses: List[Press], inventory: Dict[str, str]) -> List[Tuple[i
             streak = 1
     for key, n in runs.most_common(3):
         found.append((n,
-                      f"{key} pressed 3+ times in a row: Prefix + f (window hints) or the window "
-                      "number jumps straight to the target."))
+                      f"{key} pressed 3+ times in a row: Ctrl + ` or Ctrl + 1..9 "
+                      "jumps straight to the target."))
 
     # Mouse clicks that moved the focus: each one leaves the home row and comes back.
     tab_clicks = [p for p in tmux_presses if p.key.startswith("root:MouseDown1Status") and p.state == "window"]
     if tab_clicks:
         found.append((len(tab_clicks),
-                      "Click on a window tab: Prefix + f (home-row hints) or Prefix + <number> "
+                      "Click on a window tab: Ctrl + ` or Ctrl + 1..9 (or Prefix + <number>) "
                       "switches without leaving the keyboard."))
     pane_clicks = [p for p in tmux_presses if p.key == "root:MouseDown1Pane" and p.state == "pane"]
     if pane_clicks:
@@ -650,7 +650,7 @@ def _coach_eval_press(p: Press, state: Dict[str, Any]) -> Optional[Tuple[str, st
             return (
                 "mouse_tab",
                 "Shortcut Coach · Window Tab",
-                "Tab click → use Prefix + f (hints), Ctrl + ` or Ctrl + 1..9",
+                "Tab click → use Ctrl + ` or Ctrl + 1..9",
             )
         if p.key == "root:MouseDown1Pane" and p.state == "pane":
             return (
@@ -668,7 +668,7 @@ def _coach_eval_press(p: Press, state: Dict[str, Any]) -> Optional[Tuple[str, st
                 return (
                     "key_repeat",
                     "Shortcut Coach · Direct Jump",
-                    f"{pretty} pressed 3× → jump straight with Prefix + f or Ctrl + 1..9",
+                    f"{pretty} pressed 3× → jump straight with Ctrl + ` or Ctrl + 1..9",
                 )
         return None
 
@@ -883,7 +883,7 @@ def coach_status() -> int:
 def coach_test() -> int:
     ok = send_coach_notification(
         "Shortcut Coach · Ready",
-        "Tab click → Prefix + f or Ctrl + 1..9 │ Waiting agent → Prefix + j",
+        "Tab click → Ctrl + ` or Ctrl + 1..9 │ Waiting agent → Prefix + j",
     )
     print("key-coach: test notification sent" if ok else "key-coach: no notification channel available")
     return 0 if ok else 1
